@@ -70,6 +70,17 @@ func TestReportedVersion(t *testing.T) {
 	}
 }
 
+func TestReportedVariant(t *testing.T) {
+	out := `{"level":"info","version":"v1.3.2","variant":"offline","time":"2026-12-07T21:43:44Z","message":"kubesolo version"}`
+	if v, ok := ReportedVariant(out); !ok || v != "offline" {
+		t.Errorf("ReportedVariant = %q, %v", v, ok)
+	}
+	// Releases before the variant was reported.
+	if _, ok := ReportedVariant(`{"level":"info","version":"v1.3.1","message":"kubesolo version"}`); ok {
+		t.Error("found a variant in a line without one")
+	}
+}
+
 func TestStateRoundTripAndInFlight(t *testing.T) {
 	l := testLayout(t)
 

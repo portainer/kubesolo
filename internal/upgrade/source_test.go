@@ -199,6 +199,55 @@ func TestStageDownloadsTheOfflineArchive(t *testing.T) {
 	}
 }
 
+// A binary that reports its build is believed. One from before that reports
+// none, or one that does not run, is judged by the images it unpacked.
+func TestInstalledVariant(t *testing.T) {
+	fake := func(t *testing.T, script string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "kubesolo")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	withImage := func(t *testing.T) string {
+		t.Helper()
+		dataDir := t.TempDir()
+		images := filepath.Join(dataDir, "containerd", "images")
+		if err := os.MkdirAll(images, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(images, "local-path-provisioner.tar.gz"), []byte("image"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dataDir
+	}
+	reports := fake(t, `echo '{"level":"info","version":"v1.3.2","variant":"online","message":"kubesolo version"}'`)
+	old := fake(t, `echo '{"level":"info","version":"v1.3.1","message":"kubesolo version"}'`)
+	broken := fake(t, "exit 1")
+
+	cases := []struct {
+		name         string
+		binary       string
+		dataDir      string
+		want         string
+		wantReported bool
+	}{
+		{"reported, over the images", reports, withImage(t), "online", true},
+		{"old offline build", old, withImage(t), "offline", false},
+		{"old online build", old, t.TempDir(), "online", false},
+		{"binary that does not run", broken, withImage(t), "offline", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v, reported := InstalledVariant(context.Background(), c.binary, c.dataDir)
+			if v != c.want || reported != c.wantReported {
+				t.Errorf("InstalledVariant = %q, %v, want %q, %v", v, reported, c.want, c.wantReported)
+			}
+		})
+	}
+}
+
 func TestRequireFree(t *testing.T) {
 	if err := RequireFree(t.TempDir(), 1); err != nil {
 		t.Errorf("1 byte: %v", err)

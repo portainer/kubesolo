@@ -104,3 +104,16 @@ func ReportedVersion(output string) (string, bool) {
 	}
 	return m[1], true
 }
+
+// variantInOutput finds the build variant in the same line. Releases before
+// it was reported print none.
+var variantInOutput = regexp.MustCompile(`"variant":"([^"]+)"`)
+
+// ReportedVariant extracts the build variant from `kubesolo --version` output.
+func ReportedVariant(output string) (string, bool) {
+	m := variantInOutput.FindStringSubmatch(output)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}

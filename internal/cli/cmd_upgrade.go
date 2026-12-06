@@ -50,6 +50,7 @@ Examples:
 	_ = cmd.MarkFlagRequired("version")
 	f.StringVar(&cfg.OfflineInstall, "offline-install", "",
 		"Path to a local release archive or binary to install instead of downloading")
+	f.StringVar(&cfg.Variant, "variant", "", variantFlagUsage)
 	f.StringVar(&opts.sha256, "sha256", "",
 		"Expected SHA-256 of the archive or binary (default: taken from the release's SHA256SUMS)")
 	f.BoolVar(&opts.force, "force", false, "Allow installing a version that is not newer than the installed one")
@@ -85,6 +86,12 @@ func runUpgrade(cfg *config.Config, opts upgradeOptions) error {
 	if cfg.ContainerImage != "" {
 		return p.Fail("upgrade", fmt.Errorf("--image applies to container instances only"))
 	}
+	if err := checkVariant(cfg.Variant); err != nil {
+		return p.Fail("variant", err)
+	}
+	if cfg.Variant != "" && cfg.OfflineInstall != "" {
+		return p.Fail("variant", fmt.Errorf("--variant chooses the build to download; --offline-install installs the binary it names as it is"))
+	}
 
 	if err := preflight.CheckRoot(); err != nil {
 		return p.Fail("root check", err)
@@ -114,6 +121,12 @@ func runUpgrade(cfg *config.Config, opts upgradeOptions) error {
 	from, err := installedVersion()
 	if err != nil {
 		return p.Fail("installed version", err)
+	}
+
+	if req.Source == "" {
+		if req.Variant, err = upgradeVariant(p, h, cfg.Variant, upgrade.BinaryPath, from); err != nil {
+			return p.Fail("variant", err)
+		}
 	}
 
 	var id string
@@ -155,6 +168,35 @@ func runUpgrade(cfg *config.Config, opts upgradeOptions) error {
 
 	p.Done(fmt.Sprintf("KubeSolo upgraded from %s to %s", run.From, run.To))
 	return nil
+}
+
+// upgradeVariant returns the variant to put in the upgrade request.
+//
+// A KubeSolo that reports its build in /api/v1/status keeps it when the
+// request names none, so only a build asked for is sent. One from before
+// that refuses a request that names a build, and downloads the online build
+// whatever is installed, so an upgrade it would turn from the offline build
+// into the online build is stopped here instead.
+func upgradeVariant(p *ui.Printer, h *host, asked, binary, from string) (string, error) {
+	if h.api == nil {
+		return buildVariant(p, asked, binary, h.layout.DataDir), nil
+	}
+	st, err := h.api.Status()
+	if err != nil {
+		return "", fmt.Errorf("could not read KubeSolo's status: %w", err)
+	}
+	if st.Variant != "" {
+		if asked == "" {
+			p.Info(fmt.Sprintf("keeping the %s build that is running", st.Variant))
+		}
+		return asked, nil
+	}
+	if buildVariant(p, asked, binary, h.layout.DataDir) == detect.VariantOffline {
+		return "", fmt.Errorf("KubeSolo %s can only upgrade to the online build, which pulls images at every start. "+
+			"Download the offline archive with `kubesoloctl download` and upgrade with --offline-install=<archive>, "+
+			"or pass --variant=online to switch to the online build", from)
+	}
+	return "", nil
 }
 
 // configFileSince is the first release that reads a configuration file.
@@ -206,6 +248,8 @@ func startLocalUpgrade(p *ui.Printer, h *host, req upgrade.Request, from string)
 	}
 	local := req
 	local.Source, local.SHA256 = staged.Binary, sum
+	// The staged binary is the build that was asked for.
+	local.Variant = ""
 
 	job := upgrade.Job{
 		ID: id, Operation: upgrade.OpUpgrade, Request: local,
