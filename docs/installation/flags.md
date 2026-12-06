@@ -351,9 +351,11 @@ See [--download-only](#--download-only) for how to prepare the required files on
 
 Download the offline build instead of the default online one. The offline build embeds every image KubeSolo deploys itself, so the node does not pull anything at startup. The exception is a custom Portainer Edge Agent image (`portainer.image`): only the default agent image is embedded, so a custom one is always pulled from its registry. Use it for air-gapped machines, and combine it with `--download-only` when preparing a bundle.
 
+Reinstalling or upgrading keeps the build that is installed, so an offline node stays on the offline build without `--offline`. Set `KUBESOLO_OFFLINE=false` to switch it to the online build.
+
 | Flag | Env var | Default |
 |---|---|---|
-| `--offline` | `KUBESOLO_OFFLINE=true` | _(off)_ |
+| `--offline` | `KUBESOLO_OFFLINE=true` | the build installed, else online |
 
 ```bash
 curl -sfL https://get.kubesolo.io | sudo sh -s -- --offline
