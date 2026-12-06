@@ -251,6 +251,10 @@ type Status struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit,omitempty"`
 
+	// Variant is the running KubeSolo's release build, "online" or "offline".
+	// Releases before it was reported leave it out.
+	Variant string `json:"variant,omitempty"`
+
 	ContainerMode bool `json:"containerMode"`
 
 	Health Health `json:"health"`

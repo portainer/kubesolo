@@ -23,6 +23,10 @@ type Lifecycle struct {
 	Version string
 	Commit  string
 
+	// Variant is the running binary's release build, "online" or "offline".
+	// An upgrade that names none installs the same build.
+	Variant string
+
 	// DataDir is KubeSolo's data directory.
 	DataDir string
 
@@ -325,6 +329,7 @@ func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 	st := upgrade.Status{
 		Version:       lc.Version,
 		Commit:        lc.Commit,
+		Variant:       lc.Variant,
 		ContainerMode: lc.ContainerMode,
 		Upgrade:       upgrade.ReadUpgradeStatus(s.layout(), lc.Version),
 	}

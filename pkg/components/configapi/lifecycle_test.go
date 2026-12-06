@@ -53,6 +53,7 @@ func newLifecycleAPI(t *testing.T, running string, seed func(*types.Config), twe
 	a.lc = &Lifecycle{
 		Version: running,
 		Commit:  "abc123",
+		Variant: "online",
 		DataDir: filepath.Join(dir, "data"),
 		Spawn: func(jobFile string) error {
 			a.mu.Lock()
@@ -596,6 +597,7 @@ func TestStatus(t *testing.T) {
 		c.Portainer.EdgeID, c.Portainer.EdgeKey = "id", "key"
 		c.Portainer.Image = "docker.io/portainer/agent:2.31.0"
 	}, func(lc *Lifecycle) {
+		lc.Variant = "offline"
 		lc.Health = func(context.Context) upgrade.Health {
 			return upgrade.Health{Healthy: false, Checks: map[string]string{"apiserver": "ok", "node": "not Ready"}}
 		}
@@ -614,8 +616,8 @@ func TestStatus(t *testing.T) {
 	if err := json.Unmarshal(raw, &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.Version != "v1.2.2" || st.Commit != "abc123" {
-		t.Errorf("version = %q commit = %q", st.Version, st.Commit)
+	if st.Version != "v1.2.2" || st.Commit != "abc123" || st.Variant != "offline" {
+		t.Errorf("version = %q commit = %q variant = %q", st.Version, st.Commit, st.Variant)
 	}
 	if st.Health.Healthy || st.Health.Checks["node"] != "not Ready" {
 		t.Errorf("health = %+v", st.Health)
