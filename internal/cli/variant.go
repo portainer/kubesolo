@@ -24,11 +24,11 @@ func checkVariant(variant string) error {
 }
 
 // variantDataDir returns the data directory to judge an installed release
-// that does not report its build by: the one --path names, else the one the
-// installed KubeSolo is configured with, which a reinstall that leaves --path
-// at its default keeps.
+// that does not report its build by: the one --path or KUBESOLO_PATH names,
+// else the one the installed KubeSolo is configured with, which a reinstall
+// that leaves --path at its default keeps.
 func variantDataDir(cmd *cobra.Command, path string) string {
-	if cmd.Flags().Changed("path") {
+	if cmd.Flags().Changed("path") || os.Getenv("KUBESOLO_PATH") != "" {
 		return path
 	}
 	if cfg, err := installedConfig(); err == nil && cfg.Path != "" {
