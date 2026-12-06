@@ -23,9 +23,11 @@
 # Stop:
 #   docker stop kubesolo && docker rm kubesolo
 
-FROM alpine:3.21
+FROM alpine:3.23
 
-RUN apk add --no-cache \
+# Upgrade first: the base tag is rebuilt less often than its packages
+# get security fixes.
+RUN apk upgrade --no-cache && apk add --no-cache \
     iptables \
     ip6tables \
     nftables \
