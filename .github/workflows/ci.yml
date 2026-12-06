@@ -301,8 +301,10 @@ jobs:
           platforms: linux/${{ matrix.goarch }}
           push: ${{ steps.image.outputs.push }}
           tags: ${{ steps.image.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No layer cache: a cached apk layer would pin the packages from
+          # whenever it was built and skip their security fixes.
+          no-cache: true
+          pull: true
 
   docker-manifest:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
