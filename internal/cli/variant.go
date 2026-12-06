@@ -8,6 +8,7 @@ import (
 	"github.com/portainer/kubesolo/internal/cli/detect"
 	"github.com/portainer/kubesolo/internal/cli/ui"
 	"github.com/portainer/kubesolo/internal/upgrade"
+	"github.com/spf13/cobra"
 )
 
 // variantFlagUsage is the help text of --variant on install and upgrade.
@@ -20,6 +21,20 @@ func checkVariant(variant string) error {
 		return nil
 	}
 	return fmt.Errorf("--variant %q must be %q or %q", variant, detect.VariantOnline, detect.VariantOffline)
+}
+
+// variantDataDir returns the data directory to judge an installed release
+// that does not report its build by: the one --path names, else the one the
+// installed KubeSolo is configured with, which a reinstall that leaves --path
+// at its default keeps.
+func variantDataDir(cmd *cobra.Command, path string) string {
+	if cmd.Flags().Changed("path") {
+		return path
+	}
+	if cfg, err := installedConfig(); err == nil && cfg.Path != "" {
+		return cfg.Path
+	}
+	return path
 }
 
 // buildVariant returns the release build to download: the one asked for, else

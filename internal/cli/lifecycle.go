@@ -28,20 +28,30 @@ type host struct {
 	api *configapi.Client
 }
 
-// findHost locates the installed KubeSolo.
-func findHost() (*host, error) {
-	if _, err := os.Stat(upgrade.BinaryPath); err != nil {
-		return nil, fmt.Errorf("KubeSolo is not installed (%s: %w)", upgrade.BinaryPath, err)
-	}
-
+// installedConfig returns the installed KubeSolo's configuration: its
+// configuration file, or for a flag-based install from before the file, the
+// defaults with the --path it runs with.
+func installedConfig() (*types.Config, error) {
 	cfg := kubesoloconfig.Defaults()
 	if _, err := os.Stat(types.DefaultConfigFile); err == nil {
 		if _, _, err := kubesoloconfig.Read(types.DefaultConfigFile, cfg); err != nil {
 			return nil, err
 		}
 	} else if p := runningPathFlag(); p != "" {
-		// A flag-based install from before the configuration file.
 		cfg.Path = p
+	}
+	return cfg, nil
+}
+
+// findHost locates the installed KubeSolo.
+func findHost() (*host, error) {
+	if _, err := os.Stat(upgrade.BinaryPath); err != nil {
+		return nil, fmt.Errorf("KubeSolo is not installed (%s: %w)", upgrade.BinaryPath, err)
+	}
+
+	cfg, err := installedConfig()
+	if err != nil {
+		return nil, err
 	}
 
 	h := &host{layout: upgrade.NewLayout(cfg.Path, types.DefaultConfigFile)}

@@ -192,7 +192,7 @@ func runInstall(cmd *cobra.Command, cfg *config.Config) error {
 		offlineVersion(p, cfg)
 		// A local binary or archive is installed as it is.
 		if cfg.OfflineInstall == "" {
-			cfg.Variant = buildVariant(p, cfg.Variant, upgrade.BinaryPath, cfg.Path)
+			cfg.Variant = buildVariant(p, cfg.Variant, upgrade.BinaryPath, variantDataDir(cmd, cfg.Path))
 		}
 	}
 	if !versionFromInput(cfg, containerMode) {
