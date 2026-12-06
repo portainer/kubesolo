@@ -54,10 +54,10 @@ Examples:
 			if err != nil {
 				return p.Fail("architecture detection", err)
 			}
-			p.OK("Target resolved", info.ArchiveName(cfg.Version))
+			p.OK("Target resolved", info.ArchiveName(cfg.Version, detect.VariantOnline))
 
 			newerReleaseNotice(p, cmd, cfg.Version)
-			archiveName := info.ArchiveName(cfg.Version)
+			archiveName := info.ArchiveName(cfg.Version, detect.VariantOnline)
 			p.Step(fmt.Sprintf("Downloading KubeSolo %s", cfg.Version))
 			sameArch := targetArch == "" || info.Arch == runtime.GOARCH && runtime.GOOS == "linux"
 			if err := download.DownloadBundle(dir, archiveName, info.InstallerName(), cfg.Version, sameArch); err != nil {

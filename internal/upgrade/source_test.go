@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -124,7 +125,7 @@ func TestStageFromMirror(t *testing.T) {
 	archive := filepath.Join(t.TempDir(), "a.tar.gz")
 	writeArchive(t, archive, []byte("binary"))
 	raw, _ := os.ReadFile(archive)
-	name := hostInfo().ArchiveName("v1.2.2")
+	name := hostInfo().ArchiveName("v1.2.2", "")
 
 	var withSums bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -161,6 +162,40 @@ func TestStageFromMirror(t *testing.T) {
 	_, err = Stage(context.Background(), l, l.RunStagingDir("m"), Request{Version: "v9.9.9"}, hostInfo(), func(string, ...any) {})
 	if err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("missing version: %v", err)
+	}
+}
+
+// An offline request downloads the offline archive, verified against its own
+// line in SHA256SUMS, and never the online one beside it.
+func TestStageDownloadsTheOfflineArchive(t *testing.T) {
+	l := testLayout(t)
+	archive := filepath.Join(t.TempDir(), "a.tar.gz")
+	writeArchive(t, archive, []byte("binary"))
+	raw, _ := os.ReadFile(archive)
+	online, offline := hostInfo().ArchiveName("v1.2.2", ""), hostInfo().ArchiveName("v1.2.2", "offline")
+
+	var fetched []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.2.2/" + online, "/v1.2.2/" + offline:
+			fetched = append(fetched, path.Base(r.URL.Path))
+			_, _ = w.Write(raw)
+		case "/v1.2.2/" + SumsFile:
+			_, _ = fmt.Fprintf(w, "%s  %s\n", sum([]byte("other")), online)
+			_, _ = fmt.Fprintf(w, "%s  %s\n", sum(raw), offline)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("KUBESOLO_RELEASE_BASE_URL", srv.URL+"/")
+
+	_, err := Stage(context.Background(), l, l.RunStagingDir("m"), Request{Version: "v1.2.2", Variant: "offline"}, hostInfo(), func(string, ...any) {})
+	if err == nil || !strings.Contains(err.Error(), "not a Linux executable") {
+		t.Errorf("verified offline download, fake binary: %v", err)
+	}
+	if len(fetched) != 1 || fetched[0] != offline {
+		t.Errorf("fetched %v, want only %s", fetched, offline)
 	}
 }
 

@@ -79,7 +79,7 @@ func Stage(ctx context.Context, l Layout, staging string, req Request, info *det
 		return nil, err
 	}
 
-	archiveName := info.ArchiveName(req.Version)
+	archiveName := info.ArchiveName(req.Version, req.Variant)
 	staged := &Staged{Version: req.Version, Binary: filepath.Join(staging, "kubesolo")}
 
 	// The binary is about twice the size of the archive. Checking before the

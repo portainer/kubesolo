@@ -61,10 +61,23 @@ type SystemInfo struct {
 	LibCSuffix string
 }
 
-// ArchiveName returns the fully-qualified tarball name for the given version,
-// e.g. "kubesolo-v1.3.1-linux-amd64.tar.gz"
-func (s *SystemInfo) ArchiveName(version string) string {
-	return fmt.Sprintf("kubesolo-%s-%s-%s%s.tar.gz", version, s.OS, s.ArchiveSuffix, s.LibCSuffix)
+// The release builds of KubeSolo. The offline build embeds every image it
+// starts; the online build pulls the ones it does not embed.
+const (
+	VariantOnline  = "online"
+	VariantOffline = "offline"
+)
+
+// ArchiveName returns the fully-qualified tarball name for the given version
+// and variant, e.g. "kubesolo-v1.3.1-linux-amd64.tar.gz" or, for the offline
+// build, "kubesolo-v1.3.1-linux-amd64-offline.tar.gz". Any variant but
+// VariantOffline names the online build.
+func (s *SystemInfo) ArchiveName(version, variant string) string {
+	suffix := ""
+	if variant == VariantOffline {
+		suffix = "-offline"
+	}
+	return fmt.Sprintf("kubesolo-%s-%s-%s%s%s.tar.gz", version, s.OS, s.ArchiveSuffix, s.LibCSuffix, suffix)
 }
 
 // InstallerName returns the release asset name of the kubesoloctl binary for

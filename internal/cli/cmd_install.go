@@ -348,7 +348,7 @@ func runInstall(cmd *cobra.Command, cfg *config.Config) error {
 		if staged != nil {
 			err = upgrade.Install(staged.Binary, config.DefaultInstallPath)
 		} else {
-			err = download.Install(cfg.OfflineInstall, info.ArchiveName(cfg.Version), cfg.Version)
+			err = download.Install(cfg.OfflineInstall, info.ArchiveName(cfg.Version, detect.VariantOnline), cfg.Version)
 		}
 		if err != nil {
 			return p.Fail("binary installation", err)

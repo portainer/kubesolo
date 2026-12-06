@@ -207,6 +207,7 @@ func TestUpgradeRequestValidation(t *testing.T) {
 		{"relative source", upgrade.Request{Version: "v1.2.2", Source: "k.tar.gz"}, http.StatusBadRequest, "absolute path"},
 		{"missing source", upgrade.Request{Version: "v1.2.2", Source: "/nonexistent/k.tar.gz"}, http.StatusBadRequest, "not a file"},
 		{"bad checksum", upgrade.Request{Version: "v1.2.2", SHA256: "xyz"}, http.StatusBadRequest, "not a hex-encoded"},
+		{"bad variant", upgrade.Request{Version: "v1.2.2", Variant: "airgapped"}, http.StatusBadRequest, "variant"},
 		{"same version", upgrade.Request{Version: "v1.2.1"}, http.StatusConflict, "already running"},
 		{"downgrade", upgrade.Request{Version: "v1.2.0"}, http.StatusConflict, "needs force"},
 	}
@@ -357,6 +358,44 @@ func TestContainerModeCannotUpgradeItself(t *testing.T) {
 	resp, raw := do(t, a.client, "GET", "/api/v1/status", nil, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("status endpoint in container mode: %d %s", resp.StatusCode, raw)
+	}
+}
+
+// An upgrade that names no build keeps the one running: an offline node stays
+// offline. One that names a build, or brings its own binary, is left alone.
+func TestUpgradeKeepsTheRunningVariant(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "kubesolo-v1.2.2-linux-amd64.tar.gz")
+	if err := os.WriteFile(source, []byte("archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		req  upgrade.Request
+		want string
+	}{
+		{"no variant", upgrade.Request{Version: "v1.2.2"}, "offline"},
+		{"online asked for", upgrade.Request{Version: "v1.2.2", Variant: "online"}, "online"},
+		{"own source", upgrade.Request{Version: "v1.2.2", Source: source}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := newLifecycleAPI(t, "v1.2.1", nil, func(lc *Lifecycle) { lc.Variant = "offline" })
+			resp, raw := do(t, a.client, "POST", "/api/v1/upgrade", c.req, nil)
+			if resp.StatusCode != http.StatusAccepted {
+				t.Fatalf("status = %d: %s", resp.StatusCode, raw)
+			}
+			spawns := a.spawned()
+			if len(spawns) != 1 {
+				t.Fatalf("spawned %d executors", len(spawns))
+			}
+			job, err := upgrade.ReadJob(spawns[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Request.Variant != c.want {
+				t.Errorf("job variant = %q, want %q", job.Request.Variant, c.want)
+			}
+		})
 	}
 }
 

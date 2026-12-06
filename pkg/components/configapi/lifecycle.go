@@ -101,6 +101,12 @@ func (s *Service) handleUpgrade(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A request that names no build gets the one running, so an upgrade of
+	// the offline build of an air-gapped node does not switch it to the
+	// online build, which pulls images at every start.
+	if req.Variant == "" && req.Source == "" {
+		req.Variant = lc.Variant
+	}
 	if err := versionAllowed(lc.Version, req); err != nil {
 		writeErrorFor(w, r, http.StatusConflict, ErrorResponse{Field: "version", Error: err.Error()})
 		return
