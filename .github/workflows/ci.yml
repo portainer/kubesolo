@@ -276,8 +276,10 @@ jobs:
           push: false
           tags: kubesolo:${{ steps.image.outputs.tag }}-linux-${{ matrix.goarch }}
           outputs: type=oci,dest=/tmp/image-${{ matrix.goarch }}.tar
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # ci-publish.yml pushes this tarball as portainerci/kubesolo:pr-<n>,
+          # so it gets the same no-cache policy as the develop image below.
+          no-cache: true
+          pull: true
       - name: "[post] upload image artifact"
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
