@@ -82,6 +82,7 @@ curl --unix-socket /var/lib/kubesolo/config.sock -X POST http://localhost/api/v1
 | `version` | yes | Release to install, e.g. `v1.3.1`. |
 | `source` | no | Absolute path to a release archive (`.tar.gz`) or binary already on the host — for air-gapped upgrades. |
 | `sha256` | no | Expected checksum of the archive or binary. Otherwise taken from `SHA256SUMS`. |
+| `variant` | no | Release build to download: `online`, or `offline` with every image embedded. Default: the build KubeSolo runs, so an air-gapped node stays on the offline build. Does not apply to a `source`, which is installed as it is. Releases up to v1.3.1, whose status has no `variant`, refuse it as an unknown field and always download the online build. |
 | `force` | no | Allow a version that is not newer than the running one. |
 | `healthTimeoutSeconds` | no | How long the new version has to become healthy. Default 600, minimum 60. If it is rolled back, the restored version gets at least the default. |
 
@@ -104,7 +105,7 @@ Put the release archive on the host with its `SHA256SUMS` beside it —
 name it as `source`:
 
 ```json
-{"version": "v1.3.1", "source": "/var/tmp/bundle/kubesolo-v1.3.1-linux-arm64.tar.gz"}
+{"version": "v1.3.1", "source": "/var/tmp/bundle/kubesolo-v1.3.1-linux-arm64-offline.tar.gz"}
 ```
 
 ### Mirrors
@@ -144,6 +145,7 @@ been rolled back can say what happened to it.
 ```json
 {
   "version": "v1.3.1",
+  "variant": "offline",
   "containerMode": false,
   "health": {"healthy": true, "checks": {"apiserver": "ok", "node": "ok", "coredns": "ok"}},
   "agent": {"configuredImage": "docker.io/portainer/agent:2.31.0", "runningImage": "docker.io/portainer/agent:2.31.0", "inSync": true},

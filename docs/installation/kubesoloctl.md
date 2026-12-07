@@ -115,6 +115,7 @@ Common flags:
 | `--portainer-edge-image` | `KUBESOLO_PORTAINER_EDGE_IMAGE` | `docker.io/portainer/agent:lts` | Image deployed for the Portainer edge agent |
 | `--api-enabled` | `KUBESOLO_API_ENABLED` | `false` | Enable the [configuration API](../configuration/config-api.md), and mount its socket into the Portainer edge agent when an edge ID and key are set (KubeSolo v1.2.1 or later; ignored in container mode) |
 | `--offline-install` | `KUBESOLO_OFFLINE_INSTALL` | _(none)_ | Install from a local tarball/binary instead of downloading (host mode only) |
+| `--variant` | `KUBESOLO_VARIANT` | the build installed, else `online` | Release build to download: `online`, or `offline` with every image embedded (host mode only) |
 | `--proxy` | `KUBESOLO_PROXY` | _(none)_ | HTTP/HTTPS proxy injected into the service environment, or the container's in container mode (kept across `upgrade` and `reset`) |
 | `--cpu-manager-policy` | `KUBESOLO_CPU_MANAGER_POLICY` | `none` | `static` gives Guaranteed-QoS pods exclusive cores (ignored in container mode) |
 | `--cpu-manager-policy-options` | `KUBESOLO_CPU_MANAGER_POLICY_OPTIONS` | _(none)_ | Comma-separated `key=value` options for the static policy |
@@ -173,6 +174,14 @@ digest GitHub publishes; pass `--sha256` to give one yourself. An
 download` writes. Downgrades need `--force`; to undo the last upgrade, use
 `rollback`.
 
+`upgrade` and `install` download the same build as the one installed, so the
+offline build of an air-gapped node stays the offline build; `--variant=online`
+or `--variant=offline` chooses one. Releases up to v1.3.1 do not report their
+build, so kubesoloctl judges it by the images they unpacked. Such a release,
+with its API enabled, can only upgrade to the online build: on an offline node
+kubesoloctl stops and asks for an `--offline-install` archive, or
+`--variant=online` to switch.
+
 When KubeSolo's [API](../configuration/upgrade-api.md) is enabled, kubesoloctl
 asks KubeSolo to upgrade itself, so it cannot collide with an upgrade Portainer
 started. Otherwise it runs the same upgrade directly. See the
@@ -202,7 +211,7 @@ the image to upgrade to, rather than being switched to the public release:
 kubesoloctl upgrade --name dev --version=v1.3.1 --image=registry.example.com/kubesolo:v1.3.1
 ```
 
-`--offline-install`, `--sha256` and `--detach` apply to host installs only.
+`--offline-install`, `--variant`, `--sha256` and `--detach` apply to host installs only.
 
 A container upgrade is backed up and rolled back like a host upgrade. The new
 image is pulled while the cluster keeps running; a pull that fails changes
@@ -288,12 +297,12 @@ KubeSolo's admin users are scoped the same way (`kubernetes-admin@<cluster>`), s
 
 ## Offline / air-gapped
 
-`download` assembles a self-contained bundle — the KubeSolo release tarball, the `kubesoloctl` binary for the target architecture, and a `SHA256SUMS` — for transfer to an air-gapped machine. Both downloads are verified against the release's published checksums:
+`download` assembles a self-contained bundle — the KubeSolo release tarball, the `kubesoloctl` binary for the target architecture, and a `SHA256SUMS` — for transfer to an air-gapped machine. Both downloads are verified against the release's published checksums. The tarball is the offline build, which embeds every image KubeSolo starts; `--variant=online` downloads the online build instead:
 
 ```bash
 # On a connected machine (specify --arch when the target differs):
 kubesoloctl download --version=v1.3.1 --path=./bundle --arch=arm64
 
 # On the target machine:
-sudo ./kubesoloctl install --offline-install=./bundle/kubesolo-v1.3.1-linux-arm64.tar.gz
+sudo ./kubesoloctl install --offline-install=./bundle/kubesolo-v1.3.1-linux-arm64-offline.tar.gz
 ```

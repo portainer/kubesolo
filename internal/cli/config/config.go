@@ -107,6 +107,10 @@ type Config struct {
 	// OfflineInstall is a path to a local binary or tarball to install instead of downloading
 	OfflineInstall string
 
+	// Variant is the release build to download, "online" or "offline". Empty
+	// means the build that is installed, or the online build on a new host.
+	Variant string
+
 	// InstallPrereqs causes the installer to automatically install missing OS-level
 	// prerequisites (e.g. iptables or nftables) instead of hard-failing
 	InstallPrereqs bool

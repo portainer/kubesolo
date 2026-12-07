@@ -28,7 +28,8 @@ INSTALL_PATH="/usr/local/bin/kubesolo"
 USE_MUSL="${USE_MUSL:-false}"
 TEMP_DIR="${TEMP_DIR:-/tmp/kubesolo-install-$$}"
 KUBESOLO_BIN_PATH="${KUBESOLO_BIN_PATH:-}"
-OFFLINE="${KUBESOLO_OFFLINE:-false}"
+# Empty means the build that is installed, or the online build on a new host.
+OFFLINE="${KUBESOLO_OFFLINE:-}"
 
 # Parse basic arguments
 for arg in "$@"; do
@@ -58,7 +59,7 @@ for arg in "$@"; do
             echo "  KUBESOLO_PATH       - Config path"
             echo "  USE_MUSL            - Use musl binary (true/false)"
             echo "  KUBESOLO_BIN_PATH   - Local binary or archive path"
-            echo "  KUBESOLO_OFFLINE    - Use offline build (true/false)"
+            echo "  KUBESOLO_OFFLINE    - Use offline build (true/false; default: the build installed, or online)"
             echo "  TEMP_DIR            - Temporary directory"
             exit 0
             ;;
@@ -96,6 +97,19 @@ if [ -n "$KUBESOLO_BIN_PATH" ]; then
     rm -rf "$TEMP_DIR"
     chmod +x "$INSTALL_PATH" || die "Failed to set permissions"
 else
+    # Reinstalling keeps the build that is installed, so the offline build of an
+    # air-gapped node does not become the online build, which pulls images at
+    # every start. A release before the build was reported prints none; only
+    # the offline build unpacks a local-path-provisioner image.
+    if [ -z "$OFFLINE" ] && [ -x "$INSTALL_PATH" ]; then
+        if "$INSTALL_PATH" --version 2>&1 | grep -q '"variant":"offline"' \
+            || { ! "$INSTALL_PATH" --version 2>&1 | grep -q '"variant":' \
+                && [ -f "$CONFIG_PATH/containerd/images/local-path-provisioner.tar.gz" ]; }; then
+            OFFLINE="true"
+            echo "Keeping the offline build that is installed (set KUBESOLO_OFFLINE=false for the online build)"
+        fi
+    fi
+
     # Build download URL based on musl/glibc choice and offline flag
     OFFLINE_SUFFIX=""
     if [ "$OFFLINE" = "true" ]; then

@@ -21,10 +21,31 @@ func TestArchiveName_GlibcVariants(t *testing.T) {
 	}
 	for _, c := range cases {
 		info := &SystemInfo{OS: "linux", ArchiveSuffix: c.arch, LibCSuffix: ""}
-		got := info.ArchiveName(c.version)
+		got := info.ArchiveName(c.version, VariantOnline)
 		if got != c.want {
 			t.Errorf("ArchiveName(%q) with arch=%q glibc: got %q, want %q", c.version, c.arch, got, c.want)
 		}
+	}
+}
+
+func TestArchiveName_Offline(t *testing.T) {
+	cases := []struct {
+		libc string
+		want string
+	}{
+		{"", "kubesolo-v1.3.2-linux-arm64-offline.tar.gz"},
+		{"-musl", "kubesolo-v1.3.2-linux-arm64-musl-offline.tar.gz"},
+	}
+	for _, c := range cases {
+		info := &SystemInfo{OS: "linux", ArchiveSuffix: "arm64", LibCSuffix: c.libc}
+		if got := info.ArchiveName("v1.3.2", VariantOffline); got != c.want {
+			t.Errorf("ArchiveName offline with libc=%q: got %q, want %q", c.libc, got, c.want)
+		}
+	}
+	// An empty variant, as in a request that names none, is the online build.
+	info := &SystemInfo{OS: "linux", ArchiveSuffix: "arm64"}
+	if got := info.ArchiveName("v1.3.2", ""); got != "kubesolo-v1.3.2-linux-arm64.tar.gz" {
+		t.Errorf("ArchiveName with no variant: got %q", got)
 	}
 }
 
@@ -41,7 +62,7 @@ func TestArchiveName_MuslVariants(t *testing.T) {
 	}
 	for _, c := range cases {
 		info := &SystemInfo{OS: "linux", ArchiveSuffix: c.arch, LibCSuffix: "-musl"}
-		got := info.ArchiveName(c.version)
+		got := info.ArchiveName(c.version, VariantOnline)
 		if got != c.want {
 			t.Errorf("ArchiveName(%q) with arch=%q musl: got %q, want %q", c.version, c.arch, got, c.want)
 		}

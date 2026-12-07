@@ -147,7 +147,9 @@ func main() {
 	kingpin.MustParse(flags.Application.Parse(os.Args[1:]))
 
 	if *flags.Version {
-		log.Info().Str("version", Version).Msg("kubesolo version")
+		// kubesoloctl and install.sh read the variant to upgrade to the same
+		// build.
+		log.Info().Str("version", Version).Str("variant", embedded.Variant).Msg("kubesolo version")
 		os.Exit(0)
 	}
 
@@ -871,6 +873,7 @@ func (s *kubesolo) startConfigAPIService(ctx context.Context, cancel context.Can
 		Lifecycle: &configapi.Lifecycle{
 			Version:       Version,
 			Commit:        Commit,
+			Variant:       embedded.Variant,
 			DataDir:       s.cfg.Path,
 			ContainerMode: s.embedded.ContainerMode,
 			StartedWith:   s.startupFile,

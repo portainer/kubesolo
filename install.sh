@@ -1319,6 +1319,33 @@ existing_install() {
     return 1
 }
 
+# installed_variant prints the build of the installed kubesolo, online or
+# offline, and nothing when none is installed. A release before the build was
+# reported prints none, so for those it is judged by the images the binary
+# unpacks into its data directory: only the offline build has a
+# local-path-provisioner image. An online build that replaced an offline one
+# leaves that file behind, so the guess can only err towards offline, which
+# starts without a registry.
+installed_variant() {
+    _bin="/usr/local/bin/$APP_NAME"
+    [ -x "$_bin" ] || return 0
+    _variant=$("$_bin" --version 2>&1 | sed -n 's/.*"variant":"\([^"]*\)".*/\1/p' | head -n1)
+    if [ -n "$_variant" ]; then
+        echo "$_variant"
+        return 0
+    fi
+    _data="$CONFIG_PATH"
+    if [ -f "$CONFIG_FILE" ]; then
+        _p=$(sed -n 's/^path: *//p' "$CONFIG_FILE" | head -n1)
+        [ -n "$_p" ] && _data="$_p"
+    fi
+    if [ -f "$_data/containerd/images/local-path-provisioner.tar.gz" ]; then
+        echo offline
+    else
+        echo online
+    fi
+}
+
 # version_lt A B succeeds when release version A sorts before B, pre-releases
 # before their release.
 version_lt() {
@@ -1650,7 +1677,8 @@ PROXY="${KUBESOLO_PROXY:-}"
 KUBESOLO_OFFLINE_INSTALL="${KUBESOLO_OFFLINE_INSTALL:-}"
 DOWNLOAD_ONLY_DIR="${KUBESOLO_DOWNLOAD_DIR:-}"
 INSTALL_PREREQS="${KUBESOLO_INSTALL_PREREQS:-false}"
-OFFLINE="${KUBESOLO_OFFLINE:-false}"
+# Empty means the build that is installed, or the online build on a new host.
+OFFLINE="${KUBESOLO_OFFLINE:-}"
 
 # Parse command line arguments
 for arg in "$@"; do
@@ -1757,7 +1785,8 @@ for arg in "$@"; do
       echo "  --system-reserved=LIST       Resources withheld from allocatable, e.g. cpu=1,memory=500Mi"
       echo "  --run-mode=MODE              Run mode: service, foreground, or daemon (default: $RUN_MODE)"
       echo "  --proxy=URL                  Set proxy for HTTP/HTTPS requests"
-      echo "  --offline                    Download the offline build (all images embedded, for air-gapped environments)"
+      echo "  --offline                    Download the offline build (all images embedded, for air-gapped environments;
+                               an existing offline install keeps it, KUBESOLO_OFFLINE=false switches to online)"
       echo "  --offline-install=PATH       Use a local binary or archive instead of downloading"
       echo "  --download-only[=DIR]        Download binary archive and install script for offline use (default dir: .)"
       echo "  --install-prereqs            Automatically install missing prerequisites (e.g. iptables/nftables)"
@@ -1832,6 +1861,14 @@ echo "🔍 Detected environment: $ENVIRONMENT"
 
 # Binary configuration
 APP_NAME="kubesolo"
+# Reinstalling or upgrading keeps the build that is installed, so the offline
+# build of an air-gapped node does not become the online build, which pulls
+# images at every start. KUBESOLO_OFFLINE=true or false chooses one instead. A
+# local binary or archive is installed as it is.
+if [ -z "$OFFLINE" ] && [ -z "$KUBESOLO_OFFLINE_INSTALL" ] && [ "$(installed_variant)" = "offline" ]; then
+    OFFLINE="true"
+    echo "🔍 Keeping the offline build that is installed (set KUBESOLO_OFFLINE=false for the online build)"
+fi
 OFFLINE_SUFFIX=""
 if [ "$OFFLINE" = "true" ]; then
     OFFLINE_SUFFIX="-offline"

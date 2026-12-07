@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -124,7 +125,7 @@ func TestStageFromMirror(t *testing.T) {
 	archive := filepath.Join(t.TempDir(), "a.tar.gz")
 	writeArchive(t, archive, []byte("binary"))
 	raw, _ := os.ReadFile(archive)
-	name := hostInfo().ArchiveName("v1.2.2")
+	name := hostInfo().ArchiveName("v1.2.2", "")
 
 	var withSums bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -161,6 +162,89 @@ func TestStageFromMirror(t *testing.T) {
 	_, err = Stage(context.Background(), l, l.RunStagingDir("m"), Request{Version: "v9.9.9"}, hostInfo(), func(string, ...any) {})
 	if err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("missing version: %v", err)
+	}
+}
+
+// An offline request downloads the offline archive, verified against its own
+// line in SHA256SUMS, and never the online one beside it.
+func TestStageDownloadsTheOfflineArchive(t *testing.T) {
+	l := testLayout(t)
+	archive := filepath.Join(t.TempDir(), "a.tar.gz")
+	writeArchive(t, archive, []byte("binary"))
+	raw, _ := os.ReadFile(archive)
+	online, offline := hostInfo().ArchiveName("v1.2.2", ""), hostInfo().ArchiveName("v1.2.2", "offline")
+
+	var fetched []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.2.2/" + online, "/v1.2.2/" + offline:
+			fetched = append(fetched, path.Base(r.URL.Path))
+			_, _ = w.Write(raw)
+		case "/v1.2.2/" + SumsFile:
+			_, _ = fmt.Fprintf(w, "%s  %s\n", sum([]byte("other")), online)
+			_, _ = fmt.Fprintf(w, "%s  %s\n", sum(raw), offline)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("KUBESOLO_RELEASE_BASE_URL", srv.URL+"/")
+
+	_, err := Stage(context.Background(), l, l.RunStagingDir("m"), Request{Version: "v1.2.2", Variant: "offline"}, hostInfo(), func(string, ...any) {})
+	if err == nil || !strings.Contains(err.Error(), "not a Linux executable") {
+		t.Errorf("verified offline download, fake binary: %v", err)
+	}
+	if len(fetched) != 1 || fetched[0] != offline {
+		t.Errorf("fetched %v, want only %s", fetched, offline)
+	}
+}
+
+// A binary that reports its build is believed. One from before that reports
+// none, or one that does not run, is judged by the images it unpacked.
+func TestInstalledVariant(t *testing.T) {
+	fake := func(t *testing.T, script string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "kubesolo")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	withImage := func(t *testing.T) string {
+		t.Helper()
+		dataDir := t.TempDir()
+		images := filepath.Join(dataDir, "containerd", "images")
+		if err := os.MkdirAll(images, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(images, "local-path-provisioner.tar.gz"), []byte("image"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dataDir
+	}
+	reports := fake(t, `echo '{"level":"info","version":"v1.3.2","variant":"online","message":"kubesolo version"}'`)
+	old := fake(t, `echo '{"level":"info","version":"v1.3.1","message":"kubesolo version"}'`)
+	broken := fake(t, "exit 1")
+
+	cases := []struct {
+		name         string
+		binary       string
+		dataDir      string
+		want         string
+		wantReported bool
+	}{
+		{"reported, over the images", reports, withImage(t), "online", true},
+		{"old offline build", old, withImage(t), "offline", false},
+		{"old online build", old, t.TempDir(), "online", false},
+		{"binary that does not run", broken, withImage(t), "offline", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v, reported := InstalledVariant(context.Background(), c.binary, c.dataDir)
+			if v != c.want || reported != c.wantReported {
+				t.Errorf("InstalledVariant = %q, %v, want %q, %v", v, reported, c.want, c.wantReported)
+			}
+		})
 	}
 }
 

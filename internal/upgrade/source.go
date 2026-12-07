@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/portainer/kubesolo/internal/cli/detect"
+	"github.com/portainer/kubesolo/types"
 )
 
 // DefaultReleaseBaseURL is where releases are downloaded from.
@@ -79,7 +80,7 @@ func Stage(ctx context.Context, l Layout, staging string, req Request, info *det
 		return nil, err
 	}
 
-	archiveName := info.ArchiveName(req.Version)
+	archiveName := info.ArchiveName(req.Version, req.Variant)
 	staged := &Staged{Version: req.Version, Binary: filepath.Join(staging, "kubesolo")}
 
 	// The binary is about twice the size of the archive. Checking before the
@@ -453,17 +454,47 @@ func CheckBinary(path string, info *detect.SystemInfo) error {
 
 // BinaryVersion runs `<path> --version` and returns the version it reports.
 func BinaryVersion(ctx context.Context, path string) (string, error) {
+	out, err := versionOutput(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	v, ok := ReportedVersion(out)
+	if !ok {
+		return "", fmt.Errorf("%s --version printed no version: %s", path, strings.TrimSpace(out))
+	}
+	return v, nil
+}
+
+// InstalledVariant returns the build variant of the kubesolo binary at path,
+// and whether the binary reported it itself.
+//
+// Releases before the variant was reported print none, and a binary that does
+// not run reports nothing. For those it is taken from the images the binary
+// unpacks into dataDir at every start: only the offline build has a
+// local-path-provisioner image to unpack. An online build that replaced an
+// offline one leaves the file behind, so the guess can only err towards the
+// offline build, which starts without a registry.
+func InstalledVariant(ctx context.Context, path, dataDir string) (variant string, reported bool) {
+	if out, err := versionOutput(ctx, path); err == nil {
+		if v, ok := ReportedVariant(out); ok {
+			return v, true
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, types.DefaultContainerdDir, "images", "local-path-provisioner.tar.gz")); err == nil {
+		return detect.VariantOffline, false
+	}
+	return detect.VariantOnline, false
+}
+
+// versionOutput runs `<path> --version` and returns what it prints.
+func versionOutput(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, path, "--version").CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%s --version failed: %w: %s", path, err, strings.TrimSpace(string(out)))
 	}
-	v, ok := ReportedVersion(string(out))
-	if !ok {
-		return "", fmt.Errorf("%s --version printed no version: %s", path, strings.TrimSpace(string(out)))
-	}
-	return v, nil
+	return string(out), nil
 }
 
 // Install puts a staged binary in place at dst atomically: a copy beside dst,

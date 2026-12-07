@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/portainer/kubesolo/internal/cli/detect"
 )
 
 // Request asks for an upgrade. It is the body of POST /api/v1/upgrade, and what
@@ -29,6 +31,12 @@ type Request struct {
 	// empty it is taken from SHA256SUMS published with the release, or placed
 	// next to Source.
 	SHA256 string `json:"sha256,omitempty"`
+
+	// Variant is the release build to download, "online" or "offline". Empty
+	// means the build KubeSolo runs, so an upgrade keeps the offline build of
+	// an air-gapped node. It does not apply to a Source, which is installed as
+	// it is.
+	Variant string `json:"variant,omitempty"`
 
 	// Force allows installing a version that is not newer than the running one.
 	Force bool `json:"force,omitempty"`
@@ -97,6 +105,11 @@ func (r Request) Validate() error {
 	}
 	if r.Source != "" && !filepath.IsAbs(r.Source) {
 		return fmt.Errorf("source %q must be an absolute path on this host", r.Source)
+	}
+	switch r.Variant {
+	case "", detect.VariantOnline, detect.VariantOffline:
+	default:
+		return fmt.Errorf("variant %q must be %q or %q", r.Variant, detect.VariantOnline, detect.VariantOffline)
 	}
 	if r.SHA256 != "" {
 		if b, err := hex.DecodeString(r.SHA256); err != nil || len(b) != 32 {
@@ -250,6 +263,10 @@ type Status struct {
 	// Version is the running KubeSolo.
 	Version string `json:"version"`
 	Commit  string `json:"commit,omitempty"`
+
+	// Variant is the running KubeSolo's release build, "online" or "offline".
+	// Releases before it was reported leave it out.
+	Variant string `json:"variant,omitempty"`
 
 	ContainerMode bool `json:"containerMode"`
 

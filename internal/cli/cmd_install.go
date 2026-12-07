@@ -109,6 +109,10 @@ func addInstallFlags(cmd *cobra.Command, cfg *config.Config) {
 		os.Getenv("KUBESOLO_OFFLINE_INSTALL"),
 		"Path to a local tarball or binary to install instead of downloading")
 
+	f.StringVar(&cfg.Variant, "variant",
+		os.Getenv("KUBESOLO_VARIANT"),
+		variantFlagUsage)
+
 	f.BoolVar(&cfg.InstallPrereqs, "install-prereqs",
 		envBool("KUBESOLO_INSTALL_PREREQS", false),
 		"Automatically install missing OS prerequisites (e.g. iptables/nftables)")
@@ -178,8 +182,18 @@ func runInstall(cmd *cobra.Command, cfg *config.Config) error {
 	}
 
 	containerMode := cfg.RunMode == config.RunModeContainer
+	if err := checkVariant(cfg.Variant); err != nil {
+		return p.Fail("variant", err)
+	}
+	if containerMode && cfg.Variant != "" {
+		return p.Fail("variant", fmt.Errorf("--variant applies to host installs only; a container instance runs the image given with --image"))
+	}
 	if !containerMode {
 		offlineVersion(p, cfg)
+		// A local binary or archive is installed as it is.
+		if cfg.OfflineInstall == "" {
+			cfg.Variant = buildVariant(p, cfg.Variant, upgrade.BinaryPath, variantDataDir(cmd, cfg.Path))
+		}
 	}
 	if !versionFromInput(cfg, containerMode) {
 		newerReleaseNotice(p, cmd, cfg.Version)
@@ -348,7 +362,7 @@ func runInstall(cmd *cobra.Command, cfg *config.Config) error {
 		if staged != nil {
 			err = upgrade.Install(staged.Binary, config.DefaultInstallPath)
 		} else {
-			err = download.Install(cfg.OfflineInstall, info.ArchiveName(cfg.Version), cfg.Version)
+			err = download.Install(cfg.OfflineInstall, info.ArchiveName(cfg.Version, cfg.Variant), cfg.Version)
 		}
 		if err != nil {
 			return p.Fail("binary installation", err)
@@ -555,7 +569,7 @@ func offlineVersion(p *ui.Printer, cfg *config.Config) {
 // archive without a SHA256SUMS beside it, as bundles from older kubesoloctl
 // releases are, is installed unverified with a warning, as before.
 func stageRelease(p *ui.Printer, cfg *config.Config, info *detect.SystemInfo) (func(), *upgrade.Staged, error) {
-	req := upgrade.Request{Version: cfg.Version}
+	req := upgrade.Request{Version: cfg.Version, Variant: cfg.Variant}
 	if cfg.OfflineInstall != "" {
 		abs, err := filepath.Abs(cfg.OfflineInstall)
 		if err != nil {
