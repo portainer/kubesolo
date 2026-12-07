@@ -95,6 +95,62 @@ kubectl -n kube-system delete pod -l io.cilium/app=operator --field-selector sta
 
 ---
 
+## kube-proxy-free: let Cilium implement Services
+
+By default kube-proxy, compiled into the KubeSolo binary, implements Services and Cilium only carries pod traffic. Cilium can implement Services itself with its eBPF kube-proxy replacement, but only while kube-proxy is **not** running: the two keep independent NAT state, so running both on one node is not a supported steady state.
+
+There is no kube-proxy DaemonSet to delete on KubeSolo, because kube-proxy is not deployed as a workload. Turn it off with the `kubernetes.kubeProxy.enabled` setting instead (`KUBESOLO_KUBE_PROXY=false` at install time).
+
+### Switch over in this order
+
+Install Cilium first, with kube-proxy still running, and only then turn kube-proxy off. Until Cilium's replacement is up, nothing translates a Service address, and CoreDNS reaches the API server through a Service of its own, so changing the order leaves the node without DNS.
+
+```bash
+# 1. Cilium installed and healthy, as above (kube-proxy still running).
+
+# 2. Turn kube-proxy off.
+sudo kubesoloctl config set kubernetes.kubeProxy.enabled false
+sudo systemctl restart kubesolo
+
+# 3. Give Services to Cilium. k8sServiceHost is the node IP: with kube-proxy
+#    gone, the kubernetes Service's ClusterIP is not implemented by anything yet,
+#    so the agent cannot find the API server through it.
+NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+cilium upgrade --reuse-values \
+  --set kubeProxyReplacement=true \
+  --set k8sServiceHost="$NODE_IP" \
+  --set k8sServicePort=6443
+
+# 4. The rules the old kube-proxy process left behind stay in the kernel until
+#    something removes them. Cilium deletes kube-proxy's iptables chains when it
+#    starts with the replacement enabled; a reboot clears them too. Check:
+sudo iptables-save | grep KUBE-SVC   # empty once the replacement is up
+```
+
+`cilium status --wait`, then verify the agent has taken over, and that Service
+addresses resolve again:
+
+```bash
+kubectl -n kube-system exec ds/cilium -- cilium-dbg status | grep KubeProxyReplacement
+# KubeProxyReplacement:   True   [eth0 (Direct Routing)]
+kubectl -n kube-system exec ds/cilium -- cilium-dbg service list | head   # kube-dns and kubernetes ClusterIPs
+kubectl run dns-check --rm -i --restart=Never --image=busybox:1.36 -- \
+  nslookup kubernetes.default.svc.cluster.local
+```
+
+KubeSolo logs a warning at startup while `kubernetes.kubeProxy.enabled` is false, because nothing in the box implements Services any more. It is the expected state once Cilium replaces kube-proxy; it is a broken cluster until then.
+
+### Two KubeSolo features to re-check after switching
+
+- **LoadBalancer Services.** The built-in webhook still sets `EXTERNAL-IP` to the node IP, and Cilium programs a frontend for an ingress IP it finds on the Service, so a `LoadBalancer` Service should keep working — but verify one before relying on it: `curl` the node IP on the Service port after `kubectl get svc`. If you would rather have Cilium allocate and announce LoadBalancer IPs itself (Cilium LB IPAM with L2 announcements), set `network.loadBalancer.enabled=false`, and keep in mind that [d2k](d2k.md) requires the built-in webhook.
+- **d2k.** Its Docker API is published through a LoadBalancer Service, so it falls under the point above.
+
+### Going back
+
+Set `kubernetes.kubeProxy.enabled` back to `true`, restart KubeSolo, and upgrade Cilium with `--set kubeProxyReplacement=false`. Both transitions drop existing connections: the old and the new NAT tables know nothing about each other. Flush the stale rules of whichever implementation you just turned off (`sudo iptables-save | grep -v KUBE | sudo iptables-restore` for kube-proxy, or delete the Cilium agent) if you need the kernel clean between them.
+
+---
+
 ## Kubeconfig note
 
 If you hit `x509: certificate signed by unknown authority` when a CNI tool checks cluster reachability, the kubeconfig you are using likely carries a stale CA — KubeSolo regenerates its PKI (including the CA) when the node IP changes. Refresh it from the running node:
