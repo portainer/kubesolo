@@ -226,30 +226,45 @@ check_iptables_comment_module() {
         handle_error "iptables command not found. Run with --install-prereqs to install it automatically, or install the iptables package."
     fi
 
-    # Test iptables comment module by trying to create a test rule
-    # Use a unique comment to avoid conflicts
-    TEST_COMMENT="kubesolo-test-$$-$(date +%s)"
-
-    # Try to add a test rule with comment (to a non-existent chain to avoid side effects)
-    if ! iptables -t filter -A KUBESOLO_TEST_CHAIN -m comment --comment "$TEST_COMMENT" -j ACCEPT 2>/dev/null; then
-        # Try to check if the module is available in a different way
-        if [ -d /proc/sys/net ] && [ -r /proc/modules ]; then
-            if ! grep -q "xt_comment" /proc/modules 2>/dev/null && ! modprobe xt_comment 2>/dev/null; then
-                handle_error "iptables xt_comment module is not available. This module is required for KubeSolo networking. Please ensure your kernel has xt_comment support or install iptables-mod-extra package."
-            fi
-        else
-            # Final fallback test - try to list rules with verbose output
-            if ! iptables -t filter -L -v >/dev/null 2>&1; then
+    # Test the comment match with a rule in a chain of our own, which nothing
+    # jumps to, so the rule never matches traffic. A built-in xt_comment is
+    # not in /proc/modules and cannot be modprobed, so only a rule shows it.
+    # The name is fixed, so a run that died before removing the chain has it
+    # removed by the next.
+    _probe=0
+    iptables_comment_probe || _probe=$?
+    # The rule loads a modular xt_comment by itself; try once more by hand,
+    # in case the kernel cannot load modules on demand.
+    if [ "$_probe" = 1 ] && modprobe xt_comment 2>/dev/null; then
+        _probe=0
+        iptables_comment_probe || _probe=$?
+    fi
+    case "$_probe" in
+        0) echo "✅ iptables with xt_comment module support verified" ;;
+        1) handle_error "iptables xt_comment module is not available. This module is required for KubeSolo networking. Please ensure your kernel has xt_comment support or install iptables-mod-extra package." ;;
+        *)
+            # No chain could be created to test in.
+            if ! iptables -t filter -L -n >/dev/null 2>&1; then
                 handle_error "iptables does not appear to be working properly. Please check iptables installation and kernel module support."
             fi
             echo "⚠️  Could not verify xt_comment module support directly, but iptables appears functional"
-        fi
-    else
-        # Clean up test rule if it was somehow added (shouldn't happen with non-existent chain)
-        iptables -t filter -D KUBESOLO_TEST_CHAIN -m comment --comment "$TEST_COMMENT" -j ACCEPT 2>/dev/null || true
-    fi
+            ;;
+    esac
+}
 
-    echo "✅ iptables with xt_comment module support verified"
+# iptables_comment_probe returns 0 when iptables can add a rule using the
+# comment match, 1 when it cannot, and 2 when it cannot create the chain it
+# tests in. It adds the rule to a chain it creates and removes.
+iptables_comment_probe() {
+    _chain="KUBESOLO-XT-PROBE"
+    iptables -t filter -F "$_chain" 2>/dev/null || true
+    iptables -t filter -X "$_chain" 2>/dev/null || true
+    iptables -t filter -N "$_chain" 2>/dev/null || return 2
+    _ok=1
+    iptables -t filter -A "$_chain" -m comment --comment "kubesolo xt_comment probe" -j RETURN 2>/dev/null && _ok=0
+    iptables -t filter -F "$_chain" 2>/dev/null || true
+    iptables -t filter -X "$_chain" 2>/dev/null || true
+    return $_ok
 }
 
 # On Alpine (OpenRC), the cgroups service must be enabled and running so that
