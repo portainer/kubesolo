@@ -256,19 +256,32 @@ check_iptables_comment_module() {
 # tests in. It adds the rule to a chain of this run's own, which it removes.
 iptables_comment_probe() {
     _probe_comment="kubesolo-xt-comment-probe"
-    # Remove the probe chains of runs that died before removing theirs: only
-    # one whose process is gone and that holds nothing but the probe rule.
-    for _stale in $(iptables -t filter -S 2>/dev/null | sed -n 's/^-N \(KUBESOLO-XT-PROBE-[0-9][0-9]*\)$/\1/p'); do
-        kill -0 "${_stale##*-}" 2>/dev/null && continue
-        _other=$(iptables -t filter -S "$_stale" 2>/dev/null | grep -v -x -e "-N $_stale" -e "-A $_stale -m comment --comment $_probe_comment -j RETURN") || true
+    _now=$(date +%s)
+    # Remove the probe chains of runs that died before removing theirs. A
+    # chain's name holds when it was made, so only one made over ten minutes
+    # ago, whose rules can be listed and are nothing but the probe rule, goes.
+    for _stale in $(iptables -t filter -S 2>/dev/null | sed -n 's/^-N \(KS-XT-[0-9]\{10\}-[0-9a-f]\{8\}\)$/\1/p'); do
+        _made=${_stale#KS-XT-}
+        _made=${_made%%-*}
+        [ $((_now - _made)) -gt 600 ] || continue
+        _rules=$(iptables -t filter -S "$_stale" 2>/dev/null) || continue
+        _other=$(printf '%s\n' "$_rules" | grep -v -x -e "-N $_stale" -e "-A $_stale -m comment --comment $_probe_comment -j RETURN") || true
         [ -z "$_other" ] || continue
         if iptables -t filter -F "$_stale" 2>/dev/null; then
             iptables -t filter -X "$_stale" 2>/dev/null || true
         fi
     done
 
-    _chain="KUBESOLO-XT-PROBE-$$"
-    iptables -t filter -N "$_chain" 2>/dev/null || return 2
+    # A new random name for each attempt, in case one is taken.
+    _chain=""
+    for _try in 1 2 3; do
+        _rand=$(od -An -N4 -tx4 /dev/urandom 2>/dev/null | tr -d ' \n')
+        if iptables -t filter -N "KS-XT-$_now-$_rand" 2>/dev/null; then
+            _chain="KS-XT-$_now-$_rand"
+            break
+        fi
+    done
+    [ -n "$_chain" ] || return 2
     _ok=1
     iptables -t filter -A "$_chain" -m comment --comment "$_probe_comment" -j RETURN 2>/dev/null && _ok=0
     iptables -t filter -F "$_chain" 2>/dev/null || true
