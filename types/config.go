@@ -165,7 +165,15 @@ type KubeletConfig struct {
 
 // KubeProxyConfig covers kube-proxy.
 type KubeProxyConfig struct {
-	// HealthzPort is kube-proxy's health endpoint, on every interface.
+	// Enabled runs kube-proxy. Turn it off where a CNI that replaces it owns
+	// Services instead — Cilium with kubeProxyReplacement, for example — because
+	// two implementations of the Service data path on one node keep separate NAT
+	// state and do not agree on it. With nothing replacing it, Service traffic is
+	// not translated at all, ClusterIP and CoreDNS's address included.
+	Enabled bool `json:"enabled"`
+
+	// HealthzPort is kube-proxy's health endpoint, on every interface. It is
+	// bound only while kube-proxy runs.
 	HealthzPort int `json:"healthzPort"`
 }
 

@@ -210,7 +210,8 @@ kubernetes:
     port: 10250
     healthzPort: 10248    # on loopback
   kubeProxy:
-    healthzPort: 10256
+    enabled: true        # false hands Services to a CNI that replaces it, e.g. Cilium
+    healthzPort: 10256   # bound only while kube-proxy runs
   webhook:
     port: 10443           # on loopback; the webhook pins every pod to the node
 
@@ -288,6 +289,7 @@ garbage collection, are set with [kubelet drop-ins](kubelet-drop-ins.md).
 | `kubernetes.apiServer.startupTimeoutSeconds` | `integer` | `600` |
 | `kubernetes.clusterDNS` | `string` | `""` | **immutable**
 | `kubernetes.controllerManager.port` | `integer` | `10257` |
+| `kubernetes.kubeProxy.enabled` | `boolean` | `true` |
 | `kubernetes.kubeProxy.healthzPort` | `integer` | `10256` |
 | `kubernetes.kubelet.cpuManager.policy` | `string` | `none` |
 | `kubernetes.kubelet.cpuManager.policyOptions` | `object` | `map[]` |

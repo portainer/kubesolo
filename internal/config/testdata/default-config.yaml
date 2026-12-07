@@ -15,6 +15,7 @@ kubernetes:
   controllerManager:
     port: 10257
   kubeProxy:
+    enabled: true
     healthzPort: 10256
   kubelet:
     cpuManager:

@@ -159,6 +159,17 @@ func Validate(cfg *types.Config, host Host) ([]Warning, error) {
 		})
 	}
 
+	// kube-proxy is the only thing in the box that turns a Service address into
+	// a pod address. With it off, that has to come from elsewhere before any
+	// ClusterIP works again — CoreDNS's included, since it reaches the API
+	// server through the kubernetes Service and pods reach it through kube-dns.
+	if !cfg.Kubernetes.KubeProxy.Enabled {
+		warnings = append(warnings, Warning{
+			Field:   "kubernetes.kubeProxy.enabled",
+			Message: "Service traffic is not translated until a CNI that replaces kube-proxy is installed, such as Cilium with kubeProxyReplacement=true: ClusterIP, NodePort and LoadBalancer Services, and the address pods use for DNS, do not work in the meantime",
+		})
+	}
+
 	return warnings, nil
 }
 

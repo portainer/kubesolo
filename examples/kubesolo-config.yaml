@@ -139,6 +139,15 @@ kubernetes:
     # Verify: kubectl describe node | grep -A6 Allocatable
     systemReserved: {}
 
+  kubeProxy:
+    # Services are implemented by kube-proxy, compiled into the binary. Turn it
+    # off to give them to a CNI that implements them itself — Cilium with
+    # kubeProxyReplacement — because two datapaths on one node keep separate NAT
+    # state. Nothing translates a Service address in the meantime, DNS included,
+    # so install the CNI first.
+    # Verify: journalctl -u kubesolo | grep -c 'starting kubeproxy'   -> 0
+    enabled: true
+
 storage:
   localPath:
     # The local-path storage provisioner.
