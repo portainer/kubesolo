@@ -310,6 +310,41 @@ func TestNodeIPInAClusterNetworkWarns(t *testing.T) {
 
 // TestValidateIsIdempotent guards the normalisation: the API validates on every
 // write, so running it over an already-normalised config must not drift.
+// TestKubeProxyDisabledWarns pins the warning that keeps a kube-proxy-free node
+// from looking like a broken one. kube-proxy is the only thing in the box that
+// translates a Service address, so with it off the operator is told at every
+// startup — and on every write to the configuration API — that Services stay
+// dark until a CNI that replaces it is up.
+func TestKubeProxyDisabledWarns(t *testing.T) {
+	fields := func(warnings []Warning) []string {
+		var out []string
+		for _, w := range warnings {
+			if strings.Contains(w.Field, "kubeProxy") {
+				out = append(out, w.Field)
+			}
+		}
+		return out
+	}
+
+	cfg := Defaults()
+	warnings, err := Validate(cfg, testHost())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fields(warnings); len(got) != 0 {
+		t.Errorf("kube-proxy enabled should not warn about it, got %v (warnings: %v)", got, warnings)
+	}
+
+	cfg.Kubernetes.KubeProxy.Enabled = false
+	warnings, err = Validate(cfg, testHost())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fields(warnings); len(got) != 1 || got[0] != "kubernetes.kubeProxy.enabled" {
+		t.Errorf("kube-proxy disabled should warn on kubernetes.kubeProxy.enabled, got %v (warnings: %v)", got, warnings)
+	}
+}
+
 func TestValidateIsIdempotent(t *testing.T) {
 	cfg := Defaults()
 	cfg.Kubernetes.Kubelet.CPUManager.Policy = types.CPUManagerPolicyStatic

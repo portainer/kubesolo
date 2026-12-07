@@ -44,7 +44,9 @@ const (
 // disabled (see pkg/kubernetes/kubeproxy/flags.go) and exposes no healthz socket,
 // so the only honest signal we have is its readiness channel. The watcher in
 // watchReadyChannels handles that, which is why component_up{component="kubeproxy"}
-// stays at 0 until the readiness channel closes.
+// stays at 0 until the readiness channel closes. When kubernetes.kubeProxy.enabled
+// is false the channel is not registered at all, and the series is absent rather
+// than stuck at 0 for a component this install does not run.
 func (s *Service) buildProbers() map[string]prober {
 	httpClient := newProbeHTTPClient()
 	tlsClient := newProbeTLSClient()

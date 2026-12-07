@@ -25,7 +25,10 @@ type PortUse struct {
 
 // HostPorts returns the TCP ports KubeSolo listens on on the host, as cfg sets
 // them: the ones a conflict with another process makes KubeSolo fail on. pprof
-// is among them only when it is enabled, the metrics endpoint likewise.
+// is among them only when it is enabled, the metrics endpoint likewise. kube-proxy
+// contributes its health endpoint only while it runs, since
+// kubernetes.kubeProxy.enabled=false leaves that port to whatever serves Services
+// instead.
 //
 // kube-proxy's metrics endpoint is not: KubeSolo disables it. CoreDNS's ports
 // are not either: they are its pod's own, not the host's.
@@ -36,8 +39,13 @@ func HostPorts(cfg *types.Config) []PortUse {
 		{cfg.Kubernetes.ControllerManager.Port, "Kubernetes controller manager", "kubernetes.controllerManager.port"},
 		{cfg.Kubernetes.Kubelet.Port, "kubelet", "kubernetes.kubelet.port"},
 		{cfg.Kubernetes.Kubelet.HealthzPort, "kubelet health", "kubernetes.kubelet.healthzPort"},
-		{cfg.Kubernetes.KubeProxy.HealthzPort, "kube-proxy health", "kubernetes.kubeProxy.healthzPort"},
 		{cfg.Kubernetes.Webhook.Port, "Webhook server", "kubernetes.webhook.port"},
+	}
+	// A disabled kube-proxy binds nothing, so its health port is not a conflict
+	// to refuse: kubesoloctl check and the installer would otherwise fail an
+	// install over a port nothing is going to use.
+	if cfg.Kubernetes.KubeProxy.Enabled {
+		ports = append(ports, PortUse{cfg.Kubernetes.KubeProxy.HealthzPort, "kube-proxy health", "kubernetes.kubeProxy.healthzPort"})
 	}
 	if cfg.Logging.Pprof {
 		ports = append(ports, PortUse{cfg.Logging.PprofPort, "pprof HTTP server", "logging.pprofPort"})
