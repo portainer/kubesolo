@@ -32,9 +32,9 @@ runs without a registry. Use --variant=online for the smaller online build,
 which pulls those images at every start.
 
 Examples:
-  kubesoloctl download --version=v1.3.1 --path=./offline-bundle
-  kubesoloctl download --version=v1.3.1 --path=./offline-bundle --arch=arm64
-  kubesoloctl download --version=v1.3.1 --path=./offline-bundle --arch=amd64-musl`,
+  kubesoloctl download --version=v1.3.2 --path=./offline-bundle
+  kubesoloctl download --version=v1.3.2 --path=./offline-bundle --arch=arm64
+  kubesoloctl download --version=v1.3.2 --path=./offline-bundle --arch=amd64-musl`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p := ui.New()
 			p.Header("download")

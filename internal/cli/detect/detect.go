@@ -69,8 +69,8 @@ const (
 )
 
 // ArchiveName returns the fully-qualified tarball name for the given version
-// and variant, e.g. "kubesolo-v1.3.1-linux-amd64.tar.gz" or, for the offline
-// build, "kubesolo-v1.3.1-linux-amd64-offline.tar.gz". Any variant but
+// and variant, e.g. "kubesolo-v1.3.2-linux-amd64.tar.gz" or, for the offline
+// build, "kubesolo-v1.3.2-linux-amd64-offline.tar.gz". Any variant but
 // VariantOffline names the online build.
 func (s *SystemInfo) ArchiveName(version, variant string) string {
 	suffix := ""

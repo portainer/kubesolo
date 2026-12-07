@@ -40,6 +40,6 @@ func LatestRelease(ctx context.Context, timeout time.Duration) (Version, error) 
 		}
 		return Version{}, err
 	}
-	// .../releases/tag/v1.3.1
+	// .../releases/tag/v1.3.2
 	return ParseVersion(path.Base(loc.Path))
 }
