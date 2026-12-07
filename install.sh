@@ -226,11 +226,10 @@ check_iptables_comment_module() {
         handle_error "iptables command not found. Run with --install-prereqs to install it automatically, or install the iptables package."
     fi
 
-    # Test the comment match with a rule in a chain of our own, which nothing
-    # jumps to, so the rule never matches traffic. A built-in xt_comment is
-    # not in /proc/modules and cannot be modprobed, so only a rule shows it.
-    # The name is fixed, so a run that died before removing the chain has it
-    # removed by the next.
+    # Test the comment match with a rule in a chain of this run's own, which
+    # nothing jumps to, so the rule never matches traffic. A built-in
+    # xt_comment is not in /proc/modules and cannot be modprobed, so only a
+    # rule shows it.
     _probe=0
     iptables_comment_probe || _probe=$?
     # The rule loads a modular xt_comment by itself; try once more by hand,
@@ -254,14 +253,24 @@ check_iptables_comment_module() {
 
 # iptables_comment_probe returns 0 when iptables can add a rule using the
 # comment match, 1 when it cannot, and 2 when it cannot create the chain it
-# tests in. It adds the rule to a chain it creates and removes.
+# tests in. It adds the rule to a chain of this run's own, which it removes.
 iptables_comment_probe() {
-    _chain="KUBESOLO-XT-PROBE"
-    iptables -t filter -F "$_chain" 2>/dev/null || true
-    iptables -t filter -X "$_chain" 2>/dev/null || true
+    _probe_comment="kubesolo-xt-comment-probe"
+    # Remove the probe chains of runs that died before removing theirs: only
+    # one whose process is gone and that holds nothing but the probe rule.
+    for _stale in $(iptables -t filter -S 2>/dev/null | sed -n 's/^-N \(KUBESOLO-XT-PROBE-[0-9][0-9]*\)$/\1/p'); do
+        kill -0 "${_stale##*-}" 2>/dev/null && continue
+        _other=$(iptables -t filter -S "$_stale" 2>/dev/null | grep -v -x -e "-N $_stale" -e "-A $_stale -m comment --comment $_probe_comment -j RETURN") || true
+        [ -z "$_other" ] || continue
+        if iptables -t filter -F "$_stale" 2>/dev/null; then
+            iptables -t filter -X "$_stale" 2>/dev/null || true
+        fi
+    done
+
+    _chain="KUBESOLO-XT-PROBE-$$"
     iptables -t filter -N "$_chain" 2>/dev/null || return 2
     _ok=1
-    iptables -t filter -A "$_chain" -m comment --comment "kubesolo xt_comment probe" -j RETURN 2>/dev/null && _ok=0
+    iptables -t filter -A "$_chain" -m comment --comment "$_probe_comment" -j RETURN 2>/dev/null && _ok=0
     iptables -t filter -F "$_chain" 2>/dev/null || true
     iptables -t filter -X "$_chain" 2>/dev/null || true
     return $_ok
