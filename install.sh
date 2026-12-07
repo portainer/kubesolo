@@ -226,30 +226,67 @@ check_iptables_comment_module() {
         handle_error "iptables command not found. Run with --install-prereqs to install it automatically, or install the iptables package."
     fi
 
-    # Test iptables comment module by trying to create a test rule
-    # Use a unique comment to avoid conflicts
-    TEST_COMMENT="kubesolo-test-$$-$(date +%s)"
-
-    # Try to add a test rule with comment (to a non-existent chain to avoid side effects)
-    if ! iptables -t filter -A KUBESOLO_TEST_CHAIN -m comment --comment "$TEST_COMMENT" -j ACCEPT 2>/dev/null; then
-        # Try to check if the module is available in a different way
-        if [ -d /proc/sys/net ] && [ -r /proc/modules ]; then
-            if ! grep -q "xt_comment" /proc/modules 2>/dev/null && ! modprobe xt_comment 2>/dev/null; then
-                handle_error "iptables xt_comment module is not available. This module is required for KubeSolo networking. Please ensure your kernel has xt_comment support or install iptables-mod-extra package."
-            fi
-        else
-            # Final fallback test - try to list rules with verbose output
-            if ! iptables -t filter -L -v >/dev/null 2>&1; then
+    # Test the comment match with a rule in a chain of this run's own, which
+    # nothing jumps to, so the rule never matches traffic. A built-in
+    # xt_comment is not in /proc/modules and cannot be modprobed, so only a
+    # rule shows it.
+    _probe=0
+    iptables_comment_probe || _probe=$?
+    # The rule loads a modular xt_comment by itself; try once more by hand,
+    # in case the kernel cannot load modules on demand.
+    if [ "$_probe" = 1 ] && modprobe xt_comment 2>/dev/null; then
+        _probe=0
+        iptables_comment_probe || _probe=$?
+    fi
+    case "$_probe" in
+        0) echo "✅ iptables with xt_comment module support verified" ;;
+        1) handle_error "iptables xt_comment module is not available. This module is required for KubeSolo networking. Please ensure your kernel has xt_comment support or install iptables-mod-extra package." ;;
+        *)
+            # No chain could be created to test in.
+            if ! iptables -t filter -L -n >/dev/null 2>&1; then
                 handle_error "iptables does not appear to be working properly. Please check iptables installation and kernel module support."
             fi
             echo "⚠️  Could not verify xt_comment module support directly, but iptables appears functional"
-        fi
-    else
-        # Clean up test rule if it was somehow added (shouldn't happen with non-existent chain)
-        iptables -t filter -D KUBESOLO_TEST_CHAIN -m comment --comment "$TEST_COMMENT" -j ACCEPT 2>/dev/null || true
-    fi
+            ;;
+    esac
+}
 
-    echo "✅ iptables with xt_comment module support verified"
+# iptables_comment_probe returns 0 when iptables can add a rule using the
+# comment match, 1 when it cannot, and 2 when it cannot create the chain it
+# tests in. It adds the rule to a chain of this run's own, which it removes.
+iptables_comment_probe() {
+    _probe_comment="kubesolo-xt-comment-probe"
+    _now=$(date +%s)
+    # Remove the probe chains of runs that died before removing theirs. A
+    # chain's name holds when it was made, so only one made over ten minutes
+    # ago, whose rules can be listed and are nothing but the probe rule, goes.
+    for _stale in $(iptables -t filter -S 2>/dev/null | sed -n 's/^-N \(KS-XT-[0-9]\{10\}-[0-9a-f]\{8\}\)$/\1/p'); do
+        _made=${_stale#KS-XT-}
+        _made=${_made%%-*}
+        [ $((_now - _made)) -gt 600 ] || continue
+        _rules=$(iptables -t filter -S "$_stale" 2>/dev/null) || continue
+        _other=$(printf '%s\n' "$_rules" | grep -v -x -e "-N $_stale" -e "-A $_stale -m comment --comment $_probe_comment -j RETURN") || true
+        [ -z "$_other" ] || continue
+        if iptables -t filter -F "$_stale" 2>/dev/null; then
+            iptables -t filter -X "$_stale" 2>/dev/null || true
+        fi
+    done
+
+    # A new random name for each attempt, in case one is taken.
+    _chain=""
+    for _try in 1 2 3; do
+        _rand=$(od -An -N4 -tx4 /dev/urandom 2>/dev/null | tr -d ' \n')
+        if iptables -t filter -N "KS-XT-$_now-$_rand" 2>/dev/null; then
+            _chain="KS-XT-$_now-$_rand"
+            break
+        fi
+    done
+    [ -n "$_chain" ] || return 2
+    _ok=1
+    iptables -t filter -A "$_chain" -m comment --comment "$_probe_comment" -j RETURN 2>/dev/null && _ok=0
+    iptables -t filter -F "$_chain" 2>/dev/null || true
+    iptables -t filter -X "$_chain" 2>/dev/null || true
+    return $_ok
 }
 
 # On Alpine (OpenRC), the cgroups service must be enabled and running so that
