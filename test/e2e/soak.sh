@@ -5,11 +5,15 @@
 #   - no kube-system pod is crash-looping,
 #   - idle memory does not grow unboundedly (a leak detector).
 #
+# The RSS baseline is taken after the first iteration, not at boot: the first
+# run of the tiers grows the heap to its working size (caches, informers), and
+# that one-off warm-up is not a leak.
+#
 # Standalone nightly entrypoint (boots and tears down itself).
 #
 # Tunables:
-#   SOAK_ITERATIONS    manifest-tier loops          (default: 5)
-#   SOAK_RSS_GROWTH    allowed idle RSS growth, MiB (default: 64)
+#   SOAK_ITERATIONS    manifest-tier loops, >= 2    (default: 5)
+#   SOAK_RSS_GROWTH    allowed idle RSS growth after iteration 1, MiB (default: 64)
 #   SOAK_MAX_RESTARTS  allowed kube-system restarts (default: 0)
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,6 +23,8 @@ source "$HERE/lib.sh"
 SOAK_ITERATIONS="${SOAK_ITERATIONS:-5}"
 SOAK_RSS_GROWTH="${SOAK_RSS_GROWTH:-64}"
 SOAK_MAX_RESTARTS="${SOAK_MAX_RESTARTS:-0}"
+
+[ "$SOAK_ITERATIONS" -ge 2 ] || fail "SOAK_ITERATIONS must be at least 2 (got $SOAK_ITERATIONS)"
 
 trap 'bash "$HERE/teardown.sh"' EXIT
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -36,9 +42,9 @@ system_pod_restarts() {
     | tr ' ' '\n' | sort -rn | head -1 || echo 0
 }
 
-rss0="$(settle_rss)"
+rss_boot="$(settle_rss)"
 restarts0="$(container_restarts)"
-log "baseline: idle RSS ${rss0} MiB, container restarts ${restarts0}"
+log "boot: idle RSS ${rss_boot} MiB, container restarts ${restarts0}"
 
 for i in $(seq 1 "$SOAK_ITERATIONS"); do
   log "── soak iteration $i/$SOAK_ITERATIONS ──"
@@ -55,12 +61,17 @@ for i in $(seq 1 "$SOAK_ITERATIONS"); do
   fi
 
   rss="$(settle_rss)"
-  log "iteration $i: idle RSS ${rss} MiB (Δ from baseline $((rss - rss0)) MiB)"
+  if [ "$i" -eq 1 ]; then
+    rss0="$rss"
+    log "iteration 1: idle RSS ${rss} MiB (warm-up Δ from boot $((rss - rss_boot)) MiB; baseline for the leak check)"
+  else
+    log "iteration $i: idle RSS ${rss} MiB (Δ from baseline $((rss - rss0)) MiB)"
+  fi
 done
 
 rss_final="$(settle_rss)"
 growth=$((rss_final - rss0))
-log "idle RSS: ${rss0} → ${rss_final} MiB over $SOAK_ITERATIONS iterations (Δ ${growth} MiB)"
+log "idle RSS: ${rss0} → ${rss_final} MiB over iterations 2-$SOAK_ITERATIONS (Δ ${growth} MiB)"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
@@ -68,7 +79,8 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo ""
     echo "| metric | value |"
     echo "|--------|-------|"
-    echo "| idle RSS start | ${rss0} MiB |"
+    echo "| idle RSS at boot | ${rss_boot} MiB |"
+    echo "| idle RSS after iteration 1 | ${rss0} MiB |"
     echo "| idle RSS end | ${rss_final} MiB |"
     echo "| idle RSS growth | ${growth} MiB (limit ${SOAK_RSS_GROWTH}) |"
     echo "| container restarts | $(container_restarts) |"
