@@ -23,6 +23,9 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
+    environment:
+      name: portainerci
+      deployment: false
     outputs:
       tag: ${{ steps.tag.outputs.value }}
       pr_number: ${{ steps.tag.outputs.pr_number }}

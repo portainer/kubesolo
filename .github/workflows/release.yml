@@ -117,6 +117,7 @@ jobs:
   docker-build:
     name: docker image for linux/${{ matrix.goarch }}
     runs-on: ubuntu-latest
+    environment: portainer
     needs: [create-release]
     permissions:
       contents: read
@@ -260,6 +261,7 @@ jobs:
   docker-manifest:
     name: create multi-arch docker manifest
     runs-on: ubuntu-latest
+    environment: portainer
     needs: [docker-build]
     permissions:
       contents: read
