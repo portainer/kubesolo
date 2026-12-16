@@ -17,7 +17,9 @@ jobs:
   # develop would restore.
   #
   # Checks that the complete module graph downloads before the release is
-  # created, so a proxy outage leaves no empty pre-release behind.
+  # created, so a proxy outage at the start creates no pre-release. Each build
+  # job still downloads the modules again with retries. If one fails after
+  # create-release, re-run the failed jobs; their uploads use --clobber.
   go-mod-download:
     name: go module download
     runs-on: ubuntu-latest
