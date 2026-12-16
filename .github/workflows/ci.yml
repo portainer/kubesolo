@@ -260,6 +260,9 @@ jobs:
 
   docker-build:
     runs-on: ubuntu-latest
+    environment:
+      name: portainerci
+      deployment: false
     needs: [go-mod-cache]
     strategy:
       matrix:
@@ -342,6 +345,9 @@ jobs:
   docker-manifest:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
+    environment:
+      name: portainerci
+      deployment: false
     needs: [docker-build]
     steps:
       - name: "[preparation] log in to docker hub"

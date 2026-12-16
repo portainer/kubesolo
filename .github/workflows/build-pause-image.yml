@@ -10,6 +10,7 @@ env:
 jobs:
   build-pause:
     runs-on: ubuntu-latest
+    environment: portainer
     strategy:
       matrix:
         include:
@@ -87,6 +88,7 @@ jobs:
   create-manifest:
     needs: build-pause
     runs-on: ubuntu-latest
+    environment: portainer
     permissions:
       contents: read
 
