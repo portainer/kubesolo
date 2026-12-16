@@ -321,6 +321,12 @@ func buildRegistry() []Field {
 			Set:        func(c *types.Config, v string) error { return setInt(&c.Kubernetes.Kubelet.HealthzPort, v) },
 		},
 		{
+			ConfigPath: "kubernetes.kubeProxy.enabled",
+			Envar:      "KUBESOLO_KUBE_PROXY",
+			Get:        func(c *types.Config) any { return c.Kubernetes.KubeProxy.Enabled },
+			Set:        func(c *types.Config, v string) error { return setBool(&c.Kubernetes.KubeProxy.Enabled, v) },
+		},
+		{
 			ConfigPath: "kubernetes.kubeProxy.healthzPort",
 			Get:        func(c *types.Config) any { return c.Kubernetes.KubeProxy.HealthzPort },
 			Set:        func(c *types.Config, v string) error { return setInt(&c.Kubernetes.KubeProxy.HealthzPort, v) },

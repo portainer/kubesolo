@@ -376,6 +376,12 @@ func (s *kubesolo) run() {
 	}
 
 	// nodeServices start after masquerade is guaranteed to be in place.
+	//
+	// kube-proxy is the one optional member: a CNI that replaces it (Cilium with
+	// kubeProxyReplacement) must own Services alone, because two datapaths on one
+	// node keep separate NAT state and disagree about it. Nothing else depends on
+	// its readiness channel, which is why it is only in the metrics map below
+	// when it runs.
 	nodeServices := []service{
 		{
 			name: "kubelet",
@@ -385,14 +391,18 @@ func (s *kubesolo) run() {
 			},
 			readyCh: kubeletReadyCh,
 		},
-		{
+	}
+	if s.cfg.Kubernetes.KubeProxy.Enabled {
+		nodeServices = append(nodeServices, service{
 			name: "kubeproxy",
 			start: func(ctx context.Context, cancel context.CancelFunc) {
 				kubeproxyService := kubeproxy.NewService(ctx, cancel, kubeproxyReadyCh, s.embedded.AdminKubeconfigFile, s.embedded.ContainerMode, s.embedded.PodCIDR, s.embedded.KubeProxyHealthzPort, s.embedded.NodeName)
 				_ = kubeproxyService.Run(kubeletReadyCh)
 			},
 			readyCh: kubeproxyReadyCh,
-		},
+		})
+	} else {
+		log.Info().Str("component", "kubesolo").Msg("kube-proxy is disabled (kubernetes.kubeProxy.enabled=false): the CNI is expected to implement Services")
 	}
 
 	for _, svc := range infraServices {
@@ -832,14 +842,7 @@ func (s *kubesolo) startMetricsService(ctx context.Context, cancel context.Cance
 		metricsReadyCh,
 		s.embedded,
 		metrics.BuildInfo{Version: Version, Commit: Commit, BuildDate: BuildDate},
-		map[string]<-chan struct{}{
-			metrics.ComponentRuntime:    runtimeReadyCh,
-			metrics.ComponentKine:       kineReadyCh,
-			metrics.ComponentAPIServer:  apiServerReadyCh,
-			metrics.ComponentController: controllerReadyCh,
-			metrics.ComponentKubelet:    kubeletReadyCh,
-			metrics.ComponentKubeProxy:  kubeproxyReadyCh,
-		},
+		s.componentReadyChannels(),
 	)
 	s.wg.Go(func() {
 		if err := metricsService.Run(); err != nil {
@@ -849,6 +852,24 @@ func (s *kubesolo) startMetricsService(ctx context.Context, cancel context.Cance
 				Msg("metrics endpoint exited with error")
 		}
 	})
+}
+
+// componentReadyChannels maps each component to the channel that closes when it
+// is ready. kube-proxy is in the map only while it runs: the metrics endpoint
+// pre-creates a labelled gauge per entry, so listing a component that is not
+// part of this install would report it as down forever.
+func (s *kubesolo) componentReadyChannels() map[string]<-chan struct{} {
+	channels := map[string]<-chan struct{}{
+		metrics.ComponentRuntime:    runtimeReadyCh,
+		metrics.ComponentKine:       kineReadyCh,
+		metrics.ComponentAPIServer:  apiServerReadyCh,
+		metrics.ComponentController: controllerReadyCh,
+		metrics.ComponentKubelet:    kubeletReadyCh,
+	}
+	if s.cfg.Kubernetes.KubeProxy.Enabled {
+		channels[metrics.ComponentKubeProxy] = kubeproxyReadyCh
+	}
+	return channels
 }
 
 // startConfigAPIService starts the optional configuration API on its unix
