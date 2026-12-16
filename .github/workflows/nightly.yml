@@ -27,6 +27,16 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # No cache, so each job fetches the modules itself. proxy.golang.org
+      # resets some streams when many jobs fetch at once, so retry.
+      - name: "[preparation] download go modules"
+        run: |
+          for attempt in 1 2 3; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt ${attempt}/3), retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - name: "[preparation] build kubesoloctl"
         run: make build-kubesoloctl GOOS=linux GOARCH=${{ matrix.arch }} KUBESOLOCTL_OUTPUT=./dist/kubesoloctl
       - name: "[preparation] install kubectl"
@@ -70,6 +80,16 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # No cache, so each job fetches the modules itself. proxy.golang.org
+      # resets some streams when many jobs fetch at once, so retry.
+      - name: "[preparation] download go modules"
+        run: |
+          for attempt in 1 2 3; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt ${attempt}/3), retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - name: "[preparation] build kubesoloctl"
         run: make build-kubesoloctl GOOS=linux GOARCH=${{ matrix.arch }} KUBESOLOCTL_OUTPUT=./dist/kubesoloctl
       - name: "[preparation] install kubectl"
@@ -98,6 +118,16 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # No cache, so each job fetches the modules itself. proxy.golang.org
+      # resets some streams when many jobs fetch at once, so retry.
+      - name: "[preparation] download go modules"
+        run: |
+          for attempt in 1 2 3; do
+            go mod tidy && exit 0
+            echo "go mod tidy failed (attempt ${attempt}/3), retrying in 15s"
+            sleep 15
+          done
+          exit 1
       - name: "[preparation] build kubesoloctl"
         run: make build-kubesoloctl GOOS=linux GOARCH=amd64 KUBESOLOCTL_OUTPUT=./dist/kubesoloctl
       - name: "[preparation] install kubectl"
