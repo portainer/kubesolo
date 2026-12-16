@@ -76,8 +76,9 @@ jobs:
           platforms: linux/${{ matrix.goarch }}
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:linux-${{ matrix.goarch }}
           push: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No layer cache: workflows that run pull request code can write
+          # to the develop cache scope this would restore.
+          no-cache: true
           outputs: type=registry
           build-args: |
             BASE=scratch

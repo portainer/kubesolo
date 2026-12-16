@@ -125,16 +125,22 @@ jobs:
     name: e2e (amd64)
     needs: [publish-images]
     runs-on: ubuntu-24.04
+    # Runs pull request code in the develop context, so it gets no write
+    # token and no Actions cache: a cache saved here lands in the develop
+    # scope that other workflows restore.
+    permissions:
+      contents: read
     steps:
       - name: "[preparation] checkout the tested commit"
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
       - name: "[preparation] set up golang"
         uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
       - name: "[preparation] build kubesoloctl"
         run: make build-kubesoloctl GOOS=linux GOARCH=amd64 KUBESOLOCTL_OUTPUT=./dist/kubesoloctl
       - name: "[preparation] install kubectl"
