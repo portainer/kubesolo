@@ -541,6 +541,9 @@ func TestValidateBindAddress(t *testing.T) {
 		{"", "not-an-ip", true},
 		{"", "127.0.0.1", true},
 		{"", "fd00::5", true},
+		{"", "::ffff:10.1.0.1", true},
+		{"10.1.0.1", "::ffff:10.1.0.1", true},
+		{"", "::ffff:127.0.0.1", true},
 		{"10.1.0.1", "10.1.0.2", true},
 	} {
 		cfg := Defaults()

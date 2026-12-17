@@ -184,7 +184,9 @@ func validateBindAddress(cfg *types.Config) error {
 		return nil
 	case ip.IsLoopback():
 		return fmt.Errorf("network.bindAddress: %q is a loopback address; pods reach the API server through the node IP", addr)
-	case ip.To4() == nil:
+	case ip.To4() == nil || strings.Contains(addr, ":"):
+		// The colon also catches IPv4-mapped IPv6 such as ::ffff:10.1.0.1, which
+		// To4 accepts but would reach the API server and kubeconfigs as IPv6.
 		return fmt.Errorf("network.bindAddress: %q is not an IPv4 address; it must be the node IP, which is IPv4", addr)
 	case cfg.Network.NodeIP != "" && !ip.Equal(net.ParseIP(cfg.Network.NodeIP)):
 		return fmt.Errorf("network.bindAddress: %q is not network.nodeIP %q; set it to the node IP, or leave network.nodeIP empty to have it follow", addr, cfg.Network.NodeIP)
