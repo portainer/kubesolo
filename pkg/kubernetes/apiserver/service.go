@@ -17,6 +17,7 @@ type service struct {
 	serverPath               string
 	nodeName                 string
 	nodeIP                   string
+	bindAddress              string
 	pkiAPIServerDir          string
 	caFile                   string
 	apiServerCertFile        string
@@ -45,6 +46,7 @@ func NewService(ctx context.Context, cancel context.CancelFunc, apiServerReady c
 		serverPath:               embedded.APIServerDir,
 		nodeName:                 nodeName,
 		nodeIP:                   embedded.NodeIP,
+		bindAddress:              embedded.BindAddress,
 		pkiAPIServerDir:          embedded.PKIAPIServerDir,
 		caFile:                   embedded.CACerts.Cert,
 		apiServerCertFile:        embedded.APIServerCerts.Cert,

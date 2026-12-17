@@ -54,7 +54,7 @@ func (s *Service) buildProbers() map[string]prober {
 	return map[string]prober{
 		ComponentRuntime:    probeFileExists(s.embedded.RuntimeSocketPath),
 		ComponentKine:       probeTCP(s.embedded.KineEndpoint),
-		ComponentAPIServer:  probeHTTP(tlsClient, network.LoopbackURL("https", s.embedded.APIServerPort, "/livez")),
+		ComponentAPIServer:  probeHTTP(tlsClient, network.LocalURL("https", s.embedded.BindAddress, s.embedded.APIServerPort, "/livez")),
 		ComponentController: probeHTTP(tlsClient, network.LoopbackURL("https", s.embedded.ControllerManagerPort, "/healthz")),
 		ComponentKubelet:    probeHTTP(httpClient, network.LoopbackURL("http", s.embedded.KubeletHealthzPort, "/healthz")),
 		ComponentWebhook:    probeTCP(net.JoinHostPort("127.0.0.1", strconv.Itoa(s.embedded.WebhookPort))),

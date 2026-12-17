@@ -127,6 +127,10 @@ func Validate(cfg *types.Config, host Host) ([]Warning, error) {
 		}
 	}
 
+	if err := validateBindAddress(cfg); err != nil {
+		return warnings, err
+	}
+
 	if err := validatePorts(cfg); err != nil {
 		return warnings, err
 	}
@@ -160,6 +164,34 @@ func Validate(cfg *types.Config, host Host) ([]Warning, error) {
 	}
 
 	return warnings, nil
+}
+
+// validateBindAddress checks network.bindAddress. A specific address has to be
+// the node IP: the kubeconfigs, the API server's advertise address and the
+// kubelet's InternalIP all point at the node IP, so the API server and the
+// kubelet listening anywhere else would leave them unreachable. Loopback is
+// refused for the same reason: pods reach the API server through the node IP.
+func validateBindAddress(cfg *types.Config) error {
+	addr := cfg.Network.BindAddress
+	if addr == "" {
+		return nil
+	}
+	ip := net.ParseIP(addr)
+	switch {
+	case ip == nil:
+		return fmt.Errorf("network.bindAddress: %q is not an IP address", addr)
+	case ip.IsUnspecified():
+		return nil
+	case ip.IsLoopback():
+		return fmt.Errorf("network.bindAddress: %q is a loopback address; pods reach the API server through the node IP", addr)
+	case ip.To4() == nil || strings.Contains(addr, ":"):
+		// The colon also catches IPv4-mapped IPv6 such as ::ffff:10.1.0.1, which
+		// To4 accepts but would reach the API server and kubeconfigs as IPv6.
+		return fmt.Errorf("network.bindAddress: %q is not an IPv4 address; it must be the node IP, which is IPv4", addr)
+	case cfg.Network.NodeIP != "" && !ip.Equal(net.ParseIP(cfg.Network.NodeIP)):
+		return fmt.Errorf("network.bindAddress: %q is not network.nodeIP %q; set it to the node IP, or leave network.nodeIP empty to have it follow", addr, cfg.Network.NodeIP)
+	}
+	return nil
 }
 
 // validatePorts checks every port is one, and that no two of the ports KubeSolo

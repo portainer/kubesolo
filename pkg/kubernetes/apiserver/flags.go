@@ -14,6 +14,9 @@ func (s *service) configureAPIServerFlags(command *cobra.Command) error {
 	_ = flags.Set("insecure-port", "0")
 	_ = flags.Set("advertise-address", s.nodeIP)
 	_ = flags.Set("secure-port", strconv.Itoa(s.port))
+	if s.bindAddress != "" {
+		_ = flags.Set("bind-address", s.bindAddress)
+	}
 	_ = flags.Set("service-cluster-ip-range", s.serviceCIDR)
 
 	// etcd configuration

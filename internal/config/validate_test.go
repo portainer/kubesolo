@@ -526,3 +526,34 @@ func TestAbsoluteAuthenticationConfigFileAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidateBindAddress(t *testing.T) {
+	for _, tc := range []struct {
+		nodeIP, bindAddress string
+		wantErr             bool
+	}{
+		{"", "", false},
+		{"", "0.0.0.0", false},
+		{"", "::", false},
+		{"", "10.1.0.1", false},
+		{"10.1.0.1", "10.1.0.1", false},
+		{"10.1.0.1", "0.0.0.0", false},
+		{"", "not-an-ip", true},
+		{"", "127.0.0.1", true},
+		{"", "fd00::5", true},
+		{"", "::ffff:10.1.0.1", true},
+		{"10.1.0.1", "::ffff:10.1.0.1", true},
+		{"", "::ffff:127.0.0.1", true},
+		{"10.1.0.1", "10.1.0.2", true},
+	} {
+		cfg := Defaults()
+		cfg.Network.NodeIP, cfg.Network.BindAddress = tc.nodeIP, tc.bindAddress
+		_, err := Validate(cfg, Host{NumCPU: 4, GOARCH: "amd64"})
+		if tc.wantErr && (err == nil || !strings.Contains(err.Error(), "network.bindAddress")) {
+			t.Errorf("nodeIP=%q bindAddress=%q: err = %v, want one naming network.bindAddress", tc.nodeIP, tc.bindAddress, err)
+		}
+		if !tc.wantErr && err != nil {
+			t.Errorf("nodeIP=%q bindAddress=%q: %v", tc.nodeIP, tc.bindAddress, err)
+		}
+	}
+}

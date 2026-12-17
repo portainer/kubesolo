@@ -71,6 +71,13 @@ func (s *service) checkDropIns() error {
 			}
 		}
 
+		// network.bindAddress keeps the kubelet off every other interface. A
+		// drop-in address would undo that while the health check, which dials the
+		// bind address, still passed.
+		if _, ok := dropIn["address"]; ok && s.bindAddress != "" {
+			return fmt.Errorf("kubelet drop-in %s sets address, which network.bindAddress sets to %s; change network.bindAddress in the KubeSolo config instead", path, s.bindAddress)
+		}
+
 		for _, key := range kubesoloDropInKeys {
 			if _, ok := dropIn[key]; ok {
 				log.Warn().Str("component", "kubelet").Msgf("kubelet drop-in %s overrides %s, which KubeSolo sets itself; the node may stop working", path, key)

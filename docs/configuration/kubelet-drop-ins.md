@@ -114,6 +114,9 @@ Some settings can't be changed with a drop-in, or shouldn't be.
 | `cpuManagerPolicy` | `kubernetes.kubelet.cpuManager.policy` |
 | `cpuManagerPolicyOptions` | `kubernetes.kubelet.cpuManager.policyOptions` |
 | `reservedSystemCPUs` | `kubernetes.kubelet.cpuManager.reservedCPUs` |
+| `address`, when `network.bindAddress` is set | `network.bindAddress` |
+
+`address` is refused only while `network.bindAddress` names an address: a drop-in would otherwise put the kubelet back on every interface. Without it, a drop-in may set `address`.
 
 When the CPU manager settings change, KubeSolo removes the kubelet's CPU manager state so the kubelet can start with the new settings. It can't detect a change made in a drop-in. See [CPU pinning](cpu-pinning.md).
 
@@ -157,5 +160,6 @@ kubectl get --raw "/api/v1/nodes/$NODE/proxy/configz" \
 | A setting has no effect | The file doesn't end in `.conf`, KubeSolo wasn't restarted after the change, or the field name is misspelled. The kubelet ignores fields it doesn't recognise. Check the log for `applying kubelet drop-in`, then check the field name against the KubeletConfiguration reference. |
 | KubeSolo stops at startup with `must set apiVersion: kubelet.config.k8s.io/v1beta1 and kind: KubeletConfiguration` | The named drop-in is missing those fields, or sets a different `kind`. |
 | KubeSolo stops at startup with `sets cpuManagerPolicy` | Move the CPU manager settings to the KubeSolo configuration file. See [Settings KubeSolo Manages](#settings-kubesolo-manages). |
+| KubeSolo stops at startup with `sets address, which network.bindAddress sets` | Remove `address` from the named drop-in and set the listen address with `network.bindAddress`. See [Listening on the node IP only](config-file.md#listening-on-the-node-ip-only). |
 | The node is `NotReady` and the log shows `kubelet exited with error: failed to merge kubelet configs` | A drop-in sets a value of the wrong type, for example a string where the kubelet expects a number. The error names the field. Fix the drop-in and restart KubeSolo. |
 | Edits to `/var/lib/kubesolo/kubelet/config/config.yaml` disappear | KubeSolo regenerates that file on every start. Use a drop-in instead. |

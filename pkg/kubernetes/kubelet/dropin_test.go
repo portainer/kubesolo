@@ -36,6 +36,7 @@ func TestCheckDropIns(t *testing.T) {
 		name          string
 		files         map[string]string
 		containerMode bool
+		bindAddress   string
 		wantErr       []string
 		wantLog       []string
 		wantNoWarning bool
@@ -131,6 +132,22 @@ func TestCheckDropIns(t *testing.T) {
 			wantNoWarning: true,
 		},
 		{
+			name: "address is refused when network.bindAddress is set",
+			files: map[string]string{
+				"10-address.conf": dropInHeader + "address: 0.0.0.0\n",
+			},
+			bindAddress: "10.1.0.1",
+			wantErr:     []string{"10-address.conf", "address", "network.bindAddress", "10.1.0.1"},
+		},
+		{
+			name: "address is applied when network.bindAddress is not set",
+			files: map[string]string{
+				"10-address.conf": dropInHeader + "address: 0.0.0.0\n",
+			},
+			wantLog:       []string{"applying kubelet drop-in", "10-address.conf"},
+			wantNoWarning: true,
+		},
+		{
 			name: "files the kubelet ignores warn",
 			files: map[string]string{
 				"10-eviction.yaml": dropInHeader + "imageGCHighThresholdPercent: 80\n",
@@ -149,7 +166,7 @@ func TestCheckDropIns(t *testing.T) {
 			}
 			logs := captureLogs(t)
 
-			s := &service{kubeletDropInDir: dir, containerMode: tt.containerMode}
+			s := &service{kubeletDropInDir: dir, containerMode: tt.containerMode, bindAddress: tt.bindAddress}
 			err := s.checkDropIns()
 
 			if len(tt.wantErr) > 0 {

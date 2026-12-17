@@ -142,6 +142,10 @@ func (s *service) generateKubeletConfig() map[string]any {
 		},
 	}
 
+	if s.bindAddress != "" {
+		config["address"] = s.bindAddress
+	}
+
 	if s.cpuManager.Policy == types.CPUManagerPolicyStatic {
 		config["cpuManagerPolicy"] = s.cpuManager.Policy
 		config["reservedSystemCPUs"] = s.cpuManager.ReservedCPUs
