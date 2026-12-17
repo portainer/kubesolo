@@ -86,7 +86,7 @@ func GetNodeMTU() (int, error) {
 // rejected with a warning and falls back to auto-detection, not pinned — a
 // typo must not silently switch the caller into pinned behavior. A
 // valid override is always used as-is and pinned, even if it differs from
-// the auto-detected value (soft warning only, analogous to isLocalIP's VIP
+// the auto-detected value (soft warning only, analogous to IsLocalIP's VIP
 // warning for --node-ip).
 func ResolveMTU(override int) (mtu int, pinned bool, err error) {
 	if override <= 0 {

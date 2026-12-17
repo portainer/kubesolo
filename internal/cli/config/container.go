@@ -20,7 +20,8 @@ const ContainerConfigFile = types.DefaultConfigFile
 // ignored:
 //
 //   - path: the data volume is mounted at the default path.
-//   - network.nodeIP: the node is the container's address on its network.
+//   - network.nodeIP, network.bindAddress: the node is the container's address
+//     on its network, and the host reaches it through published ports.
 //   - network.mtu: the container's network decides it, and KubeSolo detects it
 //     from its own interface.
 //   - network.loadBalancer.ip: LoadBalancer addresses are the container's own;
@@ -39,6 +40,7 @@ const ContainerConfigFile = types.DefaultConfigFile
 var ContainerIgnored = []string{
 	"path",
 	"network.nodeIP",
+	"network.bindAddress",
 	"network.mtu",
 	"network.loadBalancer.ip",
 	"runtime.endpoint",

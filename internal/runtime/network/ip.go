@@ -54,7 +54,7 @@ func ResolveNodeIP(override string) (ip string, pinned bool, err error) {
 		ip, err = GetNodeIP()
 		return ip, false, err
 	}
-	if !isLocalIP(override) {
+	if !IsLocalIP(override) {
 		log.Warn().Str("component", "network").Str("node-ip", override).
 			Msg("--node-ip is not bound to a local interface; using it anyway (e.g. VIP)")
 	}
@@ -74,7 +74,7 @@ func ResolveLoadBalancerIP(override, nodeIP string) string {
 			Msg("--load-balancer-ip is not a valid IPv4 address; falling back to the node IP")
 		return nodeIP
 	}
-	if !isLocalIP(override) {
+	if !IsLocalIP(override) {
 		log.Warn().Str("component", "network").Str("load-balancer-ip", override).
 			Msg("--load-balancer-ip is not bound to a local interface; using it anyway (e.g. VIP)")
 	}
@@ -129,8 +129,8 @@ func selectNodeIP(addrs []net.Addr) (string, error) {
 	return "127.0.0.1", fmt.Errorf("could not find non-loopback IPv4 address")
 }
 
-// isLocalIP reports whether ip is bound to one of the host's interfaces.
-func isLocalIP(ip string) bool {
+// IsLocalIP reports whether ip is bound to one of the host's interfaces.
+func IsLocalIP(ip string) bool {
 	target := net.ParseIP(ip)
 	locals, err := GetLocalIPs()
 	if err != nil {

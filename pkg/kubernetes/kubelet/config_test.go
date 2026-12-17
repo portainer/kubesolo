@@ -334,3 +334,14 @@ func TestGenerateKubeletConfig_SurvivesDropInMerge(t *testing.T) {
 		})
 	}
 }
+
+// network.bindAddress narrows what the kubelet listens on. Left empty, the
+// address is not set and the kubelet's default of every interface stays.
+func TestGenerateKubeletConfig_Address(t *testing.T) {
+	s := &service{kubeletDir: t.TempDir(), containerMode: true}
+	_, ok := s.generateKubeletConfig()["address"]
+	assert.False(t, ok, "address set without a bind address")
+
+	s.bindAddress = "10.1.0.1"
+	assert.Equal(t, "10.1.0.1", s.generateKubeletConfig()["address"])
+}

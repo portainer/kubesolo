@@ -36,6 +36,25 @@ type Probe struct {
 	RuntimeEndpoint cri.Endpoint
 }
 
+// BindIP returns network.bindAddress when it names one address, and "" when it
+// is empty or a wildcard, which both mean every interface.
+func BindIP(cfg *types.Config) string {
+	if ip := net.ParseIP(cfg.Network.BindAddress); ip == nil || ip.IsUnspecified() {
+		return ""
+	}
+	return cfg.Network.BindAddress
+}
+
+// NodeIPOverride returns the node IP the configuration names: network.nodeIP,
+// or a specific network.bindAddress when that is empty. Validate has made sure
+// the two agree when both are set. "" means auto-detect.
+func NodeIPOverride(cfg *types.Config) string {
+	if cfg.Network.NodeIP != "" {
+		return cfg.Network.NodeIP
+	}
+	return BindIP(cfg)
+}
+
 // BuildEmbedded derives every path and setting KubeSolo runs with.
 func BuildEmbedded(cfg *types.Config, probe Probe) types.Embedded {
 	// Container runtime endpoint. Without --container-runtime-endpoint KubeSolo
@@ -71,6 +90,7 @@ func BuildEmbedded(cfg *types.Config, probe Probe) types.Embedded {
 		// System Node IP
 		NodeIP:          probe.NodeIP,
 		NodeIPSpecified: probe.NodeIPPinned,
+		BindAddress:     BindIP(cfg),
 
 		// Network MTU
 		MTU:          probe.MTU,

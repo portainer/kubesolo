@@ -26,6 +26,7 @@ type service struct {
 	keyFile               string
 	nodeName              string
 	nodeIP                string
+	bindAddress           string
 	kubeletCertPath       string
 	adminKubeconfig       string
 	containerMode         bool
@@ -52,6 +53,7 @@ func NewService(ctx context.Context, cancel context.CancelFunc, kubeletReady cha
 		kubeletDir:            embedded.KubeletDir,
 		kubeletConfigDir:      embedded.KubeletConfigDir,
 		nodeIP:                embedded.NodeIP,
+		bindAddress:           embedded.BindAddress,
 		kubeletCertPath:       embedded.PKIAdminDir,
 		kubeletConfigFile:     embedded.KubeletConfigFile,
 		kubeletDropInDir:      embedded.KubeletDropInDir,

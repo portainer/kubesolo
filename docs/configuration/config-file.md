@@ -61,6 +61,36 @@ running, KubeSolo's log names it as left from an earlier configuration. Put the
 settings back, or delete it with
 `kubectl -n portainer delete deployment portainer-agent`.
 
+### Listening on the node IP only
+
+`network.nodeIP` is the address KubeSolo advertises, not one it listens on. By
+default the API server (6443) and the kubelet (10250) listen on every interface,
+IPv4 and IPv6. The controller manager (10257) and the kube-proxy health port
+(10256) always listen on loopback. To keep the API server and the kubelet off
+every other interface, set `network.bindAddress` to the node IP:
+
+```yaml
+network:
+  nodeIP: 10.1.0.1
+  bindAddress: 10.1.0.1   # or leave nodeIP empty and it follows bindAddress
+```
+
+KubeSolo refuses to start when `network.bindAddress` is not the node IP, is a
+loopback address, is not IPv4, or is not an address of this host.
+
+**Kubeconfigs that point at another address stop working** once it is set,
+including one merged at install time from an address KubeSolo no longer listens
+on. Merge the admin kubeconfig again, which points at the node IP:
+
+```bash
+sudo kubesoloctl kubeconfig fetch
+```
+
+Clients that reach the node on another address are refused too. If they also
+fail TLS verification after a restart, the API server certificate covers only
+the node IP, as it does whenever the node IP is set: add other addresses to
+`kubernetes.apiServer.extraSANs`.
+
 ---
 
 ## Precedence
@@ -200,7 +230,7 @@ kubernetes:
     startupTimeoutSeconds: 600
     port: 6443
   controllerManager:
-    port: 10257
+    port: 10257           # on loopback
   kubelet:
     cpuManager:
       policy: none        # none | static
@@ -210,12 +240,13 @@ kubernetes:
     port: 10250
     healthzPort: 10248    # on loopback
   kubeProxy:
-    healthzPort: 10256
+    healthzPort: 10256    # on loopback
   webhook:
     port: 10443           # on loopback; the webhook pins every pod to the node
 
 network:
   nodeIP: ""              # empty = auto-detect, preferring a private (RFC 1918) address
+  bindAddress: ""         # empty = API server and kubelet listen on every interface
   mtu: 0                  # 0 = auto-detect
   disableIPv6: false
   loadBalancer:
@@ -304,6 +335,7 @@ garbage collection, are set with [kubelet drop-ins](kubelet-drop-ins.md).
 | `logging.pprofPort` | `integer` | `6060` |
 | `metrics.bindAddress` | `string` | `127.0.0.1:9105` |
 | `metrics.enabled` | `boolean` | `false` |
+| `network.bindAddress` | `string` | `""` |
 | `network.disableIPv6` | `boolean` | `false` |
 | `network.loadBalancer.enabled` | `boolean` | `true` |
 | `network.loadBalancer.ip` | `string` | `""` |

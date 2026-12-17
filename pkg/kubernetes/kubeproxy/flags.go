@@ -30,7 +30,9 @@ func (s *service) configureKubeProxyFlags(command *cobra.Command) {
 	_ = flags.Set("kubeconfig", s.adminKubeconfigFile)
 	_ = flags.Set("hostname-override", s.nodeName)
 	_ = flags.Set("cluster-cidr", s.podCIDR)
-	_ = flags.Set("healthz-bind-address", net.JoinHostPort("0.0.0.0", strconv.Itoa(s.healthzPort)))
+	// Loopback only: KubeSolo's own health check is the only caller, and the
+	// endpoint needs no authentication.
+	_ = flags.Set("healthz-bind-address", net.JoinHostPort("127.0.0.1", strconv.Itoa(s.healthzPort)))
 	_ = flags.Set("metrics-bind-address", "")
 
 	// performance settings

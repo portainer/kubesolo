@@ -104,7 +104,7 @@ func CheckFirewall(nodeIPOverride, podCIDR string, apiServerPort int) error {
 	// owns the port, and the connection reaches it instead. A node IP that is
 	// not on this host, such as a VIP held elsewhere, is not delivered to INPUT
 	// here, so there is nothing to check.
-	if isLocalIP(nodeIP) {
+	if IsLocalIP(nodeIP) {
 		apiAddr := net.JoinHostPort(nodeIP, strconv.Itoa(apiServerPort))
 		l, err := net.Listen("tcp", apiAddr)
 		switch {

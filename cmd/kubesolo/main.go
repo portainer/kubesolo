@@ -210,7 +210,7 @@ func main() {
 	// --check-firewall is likewise answered before anything is touched, with
 	// the node IP the configuration names.
 	if *flags.CheckFirewall {
-		if err := network.CheckFirewall(service.cfg.Network.NodeIP, service.cfg.Kubernetes.PodCIDR, service.cfg.Kubernetes.APIServer.Port); err != nil {
+		if err := network.CheckFirewall(config.NodeIPOverride(service.cfg), service.cfg.Kubernetes.PodCIDR, service.cfg.Kubernetes.APIServer.Port); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -983,9 +983,16 @@ func (s *kubesolo) bootstrap() {
 	}
 
 	// System Node IP
-	nodeIP, nodeIPPinned, err := network.ResolveNodeIP(s.cfg.Network.NodeIP)
+	nodeIP, nodeIPPinned, err := network.ResolveNodeIP(config.NodeIPOverride(s.cfg))
 	if err != nil {
 		log.Warn().Err(err).Msg("failed to get node IP address, using default loopback IP address")
+	}
+
+	// The API server and the kubelet cannot listen on an address this host does
+	// not have. They would fail to bind while KubeSolo waited on them until the
+	// startup timeout, so refuse it here instead.
+	if bindIP := config.BindIP(s.cfg); bindIP != "" && !network.IsLocalIP(bindIP) {
+		log.Fatal().Str("component", "kubesolo").Msgf("network.bindAddress: %q is not an address of this host", bindIP)
 	}
 
 	// LoadBalancer EXTERNAL-IP, which may differ from the node IP on multi-NIC hosts
