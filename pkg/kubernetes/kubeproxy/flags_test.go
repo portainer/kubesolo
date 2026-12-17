@@ -82,3 +82,21 @@ func TestHostnameOverrideUsesNodeName(t *testing.T) {
 		t.Errorf("%s = %q, want the configured node name", name, got)
 	}
 }
+
+// The healthz endpoint needs no authentication and only KubeSolo's own health
+// check calls it, so it must not listen on every interface.
+func TestHealthzBindsToLoopback(t *testing.T) {
+	command := app.NewProxyCommand()
+	(&service{healthzPort: 10256}).configureKubeProxyFlags(command)
+
+	const name = "healthz-bind-address"
+
+	flag := command.Flags().Lookup(name)
+	if flag == nil {
+		t.Fatalf("%s: flag not found on the kube-proxy command", name)
+	}
+
+	if got, want := flag.Value.String(), "127.0.0.1:10256"; got != want {
+		t.Errorf("%s = %q, want %q", name, got, want)
+	}
+}

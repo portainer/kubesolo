@@ -34,6 +34,7 @@ metrics:
   bindAddress: 127.0.0.1:9105
   enabled: false
 network:
+  bindAddress: ""
   disableIPv6: false
   loadBalancer:
     enabled: true

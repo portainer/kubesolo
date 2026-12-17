@@ -2,6 +2,7 @@
   "NodeName": "",
   "NodeIP": "",
   "NodeIPSpecified": false,
+  "BindAddress": "",
   "MTU": 1400,
   "MTUSpecified": true,
   "PKIDir": "/var/lib/kubesolo/pki",

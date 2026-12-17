@@ -75,6 +75,11 @@ type Embedded struct {
 	// to this IP instead of every local interface address.
 	NodeIPSpecified bool
 
+	// BindAddress is the address the API server and the kubelet listen on, and
+	// that KubeSolo reaches them at for health checks. Empty means every
+	// interface, reached on loopback.
+	BindAddress string
+
 	// Network MTU used by the embedded CNI bridge (cni0) and pod veth interfaces
 	MTU int
 

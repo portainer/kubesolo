@@ -191,3 +191,30 @@ func TestBuildEmbeddedGolden(t *testing.T) {
 		})
 	}
 }
+
+// A wildcard bind address means every interface, the same as leaving it empty,
+// so neither may pin the node IP or narrow what the API server listens on.
+func TestBindIPAndNodeIPOverride(t *testing.T) {
+	for _, tc := range []struct {
+		nodeIP, bindAddress string
+		wantBind, wantNode  string
+	}{
+		{"", "", "", ""},
+		{"", "0.0.0.0", "", ""},
+		{"", "::", "", ""},
+		{"", "10.1.0.1", "10.1.0.1", "10.1.0.1"},
+		{"10.1.0.1", "10.1.0.1", "10.1.0.1", "10.1.0.1"},
+		{"10.1.0.1", "", "", "10.1.0.1"},
+		{"10.1.0.1", "0.0.0.0", "", "10.1.0.1"},
+	} {
+		cfg := cfgWith(func(c *types.Config) {
+			c.Network.NodeIP, c.Network.BindAddress = tc.nodeIP, tc.bindAddress
+		})
+		if got := BindIP(cfg); got != tc.wantBind {
+			t.Errorf("nodeIP=%q bindAddress=%q: BindIP = %q, want %q", tc.nodeIP, tc.bindAddress, got, tc.wantBind)
+		}
+		if got := NodeIPOverride(cfg); got != tc.wantNode {
+			t.Errorf("nodeIP=%q bindAddress=%q: NodeIPOverride = %q, want %q", tc.nodeIP, tc.bindAddress, got, tc.wantNode)
+		}
+	}
+}

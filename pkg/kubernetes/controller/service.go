@@ -21,6 +21,7 @@ type service struct {
 	serviceAccountKeyFile     string
 	port                      int
 	apiServerPort             int
+	apiServerBindAddress      string
 	podCIDR                   string
 	serviceCIDR               string
 }
@@ -39,6 +40,7 @@ func NewService(ctx context.Context, cancel context.CancelFunc, controllerReady 
 		serviceAccountKeyFile:     embedded.ServiceAccountKeyFile,
 		port:                      embedded.ControllerManagerPort,
 		apiServerPort:             embedded.APIServerPort,
+		apiServerBindAddress:      embedded.BindAddress,
 		podCIDR:                   embedded.PodCIDR,
 		serviceCIDR:               embedded.ServiceCIDR,
 	}

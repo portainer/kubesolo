@@ -16,6 +16,9 @@ func (s *service) configureControllerManagerFlags(command *cobra.Command) {
 	// The node's pod range is kept out of the service range, as the API server has it.
 	_ = flags.Set("service-cluster-ip-range", s.serviceCIDR)
 	_ = flags.Set("secure-port", strconv.Itoa(s.port))
+	// Loopback only: KubeSolo's own health check is the only caller, and
+	// /healthz answers without authentication.
+	_ = flags.Set("bind-address", "127.0.0.1")
 	_ = flags.Set("service-account-private-key-file", s.serviceAccountKeyFile)
 	_ = flags.Set("kubeconfig", s.adminKubeconfigFile)
 	_ = flags.Set("authentication-kubeconfig", s.adminKubeconfigFile)

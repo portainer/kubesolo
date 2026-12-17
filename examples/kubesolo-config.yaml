@@ -49,6 +49,16 @@ network:
   # Verify: kubectl get node -o wide          (INTERNAL-IP)
   nodeIP: ""
 
+  # Address the API server (6443) and the kubelet (10250) listen on.
+  # Empty, 0.0.0.0 or :: = every interface. Anything else must be the node IP,
+  # and becomes it when nodeIP is empty; IPv4 only, so nothing listens on IPv6.
+  # The controller manager and the kube-proxy health port always listen on
+  # loopback. Ignored in container mode.
+  # CAREFUL: kubeconfigs pointing at any other address stop working; merge the
+  # admin kubeconfig again with: sudo kubesoloctl kubeconfig fetch
+  # Verify: ss -ltnp | grep -E ':(6443|10250) '
+  bindAddress: ""
+
   # MTU for the cni0 bridge and pod interfaces. 0 = auto-detect.
   # Below 1280 warns, because that is the IPv6 minimum.
   # Verify: ip link show cni0

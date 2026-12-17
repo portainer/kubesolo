@@ -149,6 +149,11 @@ func buildRegistry() []Field {
 			Set:        func(c *types.Config, v string) error { c.Network.NodeIP = v; return nil },
 		},
 		{
+			ConfigPath: "network.bindAddress",
+			Get:        func(c *types.Config) any { return c.Network.BindAddress },
+			Set:        func(c *types.Config, v string) error { c.Network.BindAddress = v; return nil },
+		},
+		{
 			ConfigPath: "network.mtu",
 			Flag:       "mtu",
 			Envar:      "KUBESOLO_MTU",

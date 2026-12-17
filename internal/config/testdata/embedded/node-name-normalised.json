@@ -2,6 +2,7 @@
   "NodeName": "talos-cp-1",
   "NodeIP": "",
   "NodeIPSpecified": false,
+  "BindAddress": "",
   "MTU": 0,
   "MTUSpecified": false,
   "PKIDir": "/var/lib/kubesolo/pki",

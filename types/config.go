@@ -54,6 +54,12 @@ type NetworkConfig struct {
 	// preferring a private (RFC 1918) address.
 	NodeIP string `json:"nodeIP"`
 
+	// BindAddress is the address the API server and the kubelet listen on.
+	// Empty, 0.0.0.0 or :: means every interface. Any other value must be the
+	// node IP, which it also sets when NodeIP is empty. The controller manager
+	// and the kube-proxy health endpoint always listen on loopback.
+	BindAddress string `json:"bindAddress"`
+
 	// MTU overrides the auto-detected MTU used by cni0 and pod veth interfaces.
 	// Zero means auto-detect.
 	MTU int `json:"mtu"`

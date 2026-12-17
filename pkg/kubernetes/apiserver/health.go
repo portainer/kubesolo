@@ -23,7 +23,7 @@ func (s *service) checkAPIServerReadiness() error {
 
 	endpoints := []string{"/healthz", "/readyz", "/livez"}
 	for _, endpoint := range endpoints {
-		req, err := http.NewRequestWithContext(s.ctx, http.MethodGet, network.LoopbackURL("https", s.port, endpoint), nil)
+		req, err := http.NewRequestWithContext(s.ctx, http.MethodGet, network.LocalURL("https", s.bindAddress, s.port, endpoint), nil)
 		if err != nil {
 			return fmt.Errorf("failed to create %s check request: %v", endpoint, err)
 		}

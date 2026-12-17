@@ -22,6 +22,7 @@ func Defaults() *types.Config {
 
 		Network: types.NetworkConfig{
 			NodeIP:      "", // auto-detect
+			BindAddress: "", // every interface
 			MTU:         0,  // auto-detect
 			DisableIPv6: false,
 			LoadBalancer: types.LoadBalancerConfig{
