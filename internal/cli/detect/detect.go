@@ -5,10 +5,12 @@
 package detect
 
 import (
+	"debug/elf"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -56,8 +58,9 @@ type SystemInfo struct {
 	// e.g. "amd64", "arm64", "arm", "riscv64"
 	ArchiveSuffix string
 
-	// LibCSuffix is either "" (glibc) or "-musl" (musl), appended after the
-	// arch in the release tarball name
+	// LibCSuffix is either "" (glibc build) or "-musl" (musl build, also for
+	// a glibc too old for the glibc build), appended after the arch in the
+	// release tarball name
 	LibCSuffix string
 }
 
@@ -159,7 +162,7 @@ func Detect() (*SystemInfo, error) {
 		return nil, err
 	}
 
-	libc, libcSuffix := detectLibC()
+	libc, libcSuffix := detectLibC(glibcBuildNeeds)
 
 	return &SystemInfo{
 		OS:            "linux",
@@ -196,8 +199,9 @@ func detectArch() (goArch, archiveSuffix string, err error) {
 // binary itself is pure Go (CGO_ENABLED=0), so it runs on both — but the
 // KubeSolo binary it downloads is CGO-linked and requires the correct variant.
 // The release matrix builds a musl archive for every supported arch, so this
-// never has to reject a host on libc grounds.
-func detectLibC() (libc LibC, libcSuffix string) {
+// never has to reject a host on libc grounds. The musl build is static, so a
+// glibc that doesn't define glibcNeeds gets it too.
+func detectLibC(glibcNeeds string) (libc LibC, libcSuffix string) {
 	muslPatterns := []string{
 		"/lib/ld-musl-*.so.1",
 		"/usr/lib/ld-musl-*.so.1",
@@ -208,7 +212,47 @@ func detectLibC() (libc LibC, libcSuffix string) {
 			return LibCMusl, "-musl"
 		}
 	}
+	if versions, ok := glibcVersions(); ok && !slices.Contains(versions, glibcNeeds) {
+		return LibCGlibc, "-musl"
+	}
 	return LibCGlibc, ""
+}
+
+// glibcBuildNeeds is the newest glibc symbol version the glibc build links
+// against. An older glibc, such as RHEL 8's 2.28, refuses to run it.
+const glibcBuildNeeds = "GLIBC_2.34"
+
+// glibcVersions returns the symbol versions the host's libc.so.6 defines,
+// which the dynamic linker checks before it runs a glibc binary. ok is false
+// when no libc.so.6 can be read.
+func glibcVersions() (versions []string, ok bool) {
+	patterns := []string{
+		"/lib64/libc.so.6",
+		"/usr/lib64/libc.so.6",
+		"/lib/libc.so.6",
+		"/usr/lib/libc.so.6",
+		"/lib/*/libc.so.6",
+		"/usr/lib/*/libc.so.6",
+	}
+	for _, pattern := range patterns {
+		matches, _ := filepath.Glob(pattern)
+		for _, path := range matches {
+			f, err := elf.Open(path)
+			if err != nil {
+				continue
+			}
+			defined, err := f.DynamicVersions()
+			_ = f.Close()
+			if err != nil {
+				continue
+			}
+			for _, v := range defined {
+				versions = append(versions, v.Name)
+			}
+			return versions, true
+		}
+	}
+	return nil, false
 }
 
 // detectInitSystem probes the host for a known process supervision system.

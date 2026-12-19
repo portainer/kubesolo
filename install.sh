@@ -1151,7 +1151,7 @@ download_bundle() {
     esac
 
     libc_suffix=""
-    if [ -f /lib/ld-musl-*.so.1 ] || [ -f /usr/lib/ld-musl-*.so.1 ]; then
+    if [ -f /lib/ld-musl-*.so.1 ] || [ -f /usr/lib/ld-musl-*.so.1 ] || glibc_too_old; then
         libc_suffix="-musl"
     fi
 
@@ -1401,6 +1401,14 @@ version_lt() {
             if (y[4] == "") exit 0
             exit !(x[4] < y[4])
         }'
+}
+
+# glibc_too_old succeeds on a glibc older than 2.34, which the glibc build needs:
+# on RHEL 8 (2.28) it fails with "GLIBC_2.34 not found". The musl build is static.
+glibc_too_old() {
+    local glibc
+    glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{ print $2 }')
+    [ -n "$glibc" ] && version_lt "$glibc" 2.34
 }
 
 # supports_executor BINARY succeeds when the binary can run the upgrade executor.
@@ -1885,6 +1893,9 @@ LIBC_SUFFIX=""
 if [ -f /lib/ld-musl-*.so.1 ] || [ -f /usr/lib/ld-musl-*.so.1 ]; then
     LIBC_SUFFIX="-musl"
     echo "🔍 Detected musl libc system"
+elif glibc_too_old; then
+    LIBC_SUFFIX="-musl"
+    echo "🔍 Detected glibc older than 2.34, using the musl build"
 else
     echo "🔍 Detected glibc system"
 fi
