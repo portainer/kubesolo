@@ -180,6 +180,33 @@ type unsupportedArchError struct{ arch string }
 
 func (e *unsupportedArchError) Error() string { return "unsupported architecture: " + e.arch }
 
+// ── detectLibC ────────────────────────────────────────────────────────────────
+
+// A glibc that doesn't define the symbol version the glibc build needs, such as
+// RHEL 8's 2.28, can't run it, so the host gets the static musl build (#155).
+func TestDetectLibC_TooOldGlibcGetsMusl(t *testing.T) {
+	if libc, _ := detectLibC(glibcBuildNeeds); libc == LibCMusl {
+		t.Skip("musl host")
+	}
+	versions, ok := glibcVersions()
+	if !ok || len(versions) == 0 {
+		t.Skip("no glibc libc.so.6 on this host")
+	}
+	cases := []struct {
+		glibcNeeds string
+		wantSuffix string
+	}{
+		{versions[len(versions)-1], ""}, // a version this glibc defines
+		{"GLIBC_99.0", "-musl"},
+	}
+	for _, c := range cases {
+		libc, suffix := detectLibC(c.glibcNeeds)
+		if libc != LibCGlibc || suffix != c.wantSuffix {
+			t.Errorf("detectLibC(%q) = %q, %q; want %q, %q", c.glibcNeeds, libc, suffix, LibCGlibc, c.wantSuffix)
+		}
+	}
+}
+
 // ── InitSystem constants ──────────────────────────────────────────────────────
 
 func TestInitSystemConstants_AreNonEmpty(t *testing.T) {

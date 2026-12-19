@@ -96,7 +96,7 @@ The bundle matches the OS, architecture and libc of the machine that downloads i
 The installer writes your settings to `/etc/kubesolo/config.yaml`. Every installer flag is listed in the [install script flags reference](docs/installation/flags.md). Unreleased changes from the `develop` branch are served from `https://get-dev.kubesolo.io`; don't use it in production.
 
 The installer also detects your libc variant:
-- **glibc systems** (Ubuntu, CentOS, Debian, etc.): Downloads standard binary
+- **glibc systems** (Ubuntu, CentOS, Debian, etc.): Downloads standard binary, or the static musl binary on glibc older than 2.34 (RHEL 8, Debian 11)
 - **musl systems** (Alpine Linux): Downloads musl-compatible binary
 
 **Step 2, Set up kubectl:** Copy the admin kubeconfig from `/var/lib/kubesolo/pki/admin/admin.kubeconfig` to the machine where kubectl is installed, then set the context:
