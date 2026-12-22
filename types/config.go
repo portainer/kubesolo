@@ -120,6 +120,12 @@ type KubernetesConfig struct {
 	// ServiceCIDR. Like it, it cannot be changed on an existing install.
 	ClusterDNS string `json:"clusterDNS"`
 
+	// DNSStubZones sends each DNS zone it names to that zone's own servers
+	// rather than the host's nameservers, e.g. {"ts.net": "100.100.100.100"}
+	// for a VPN whose names the host resolves through a split-DNS link. Several
+	// servers are separated by spaces.
+	DNSStubZones map[string]string `json:"dnsStubZones,omitempty"`
+
 	APIServer         APIServerConfig         `json:"apiServer"`
 	ControllerManager ControllerManagerConfig `json:"controllerManager"`
 	Kubelet           KubeletConfig           `json:"kubelet"`

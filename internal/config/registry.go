@@ -230,6 +230,19 @@ func buildRegistry() []Field {
 			Set:          func(c *types.Config, v string) error { c.Kubernetes.ClusterDNS = v; return nil },
 		},
 		{
+			ConfigPath: "kubernetes.dnsStubZones",
+			Envar:      "KUBESOLO_DNS_STUB_ZONES",
+			Get:        func(c *types.Config) any { return c.Kubernetes.DNSStubZones },
+			Set: func(c *types.Config, v string) error {
+				m, err := parseKeyValues(v)
+				if err != nil {
+					return err
+				}
+				c.Kubernetes.DNSStubZones = m
+				return nil
+			},
+		},
+		{
 			ConfigPath: "kubernetes.apiServer.authenticationConfigFile",
 			Envar:      "KUBESOLO_APISERVER_AUTHENTICATION_CONFIG_FILE",
 			Get:        func(c *types.Config) any { return c.Kubernetes.APIServer.AuthenticationConfigFile },
@@ -463,7 +476,12 @@ func KeepImmutable(cfg, from *types.Config) {
 func KeepUnflagged(cfg, from *types.Config) {
 	for _, f := range Registry() {
 		if f.Flag == "" {
-			_ = f.Set(cfg, fmt.Sprint(f.Get(from)))
+			v := fmt.Sprint(f.Get(from))
+			// fmt.Sprint writes a map as map[k:v], which Set does not parse.
+			if m, ok := f.Get(from).(map[string]string); ok {
+				v = joinKeyValues(m)
+			}
+			_ = f.Set(cfg, v)
 		}
 	}
 	if cfg.Path != from.Path && from.API.SocketPath == filepath.Join(from.Path, types.DefaultAPISocketName) {

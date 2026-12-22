@@ -102,6 +102,7 @@
   "ServiceCIDR": "",
   "KubernetesServiceIP": "",
   "ClusterDNS": "",
+  "DNSStubZones": null,
   "LocalPathStorageDir": "/var/lib/kubesolo/local-path-storage",
   "LocalStorage": false,
   "IsPortainerEdge": true,

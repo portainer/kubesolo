@@ -436,7 +436,7 @@ func (s *kubesolo) run() {
 	}
 
 	log.Info().Str("component", "kubesolo").Msg("deploying coredns...")
-	if err := coredns.Deploy(s.embedded.AdminKubeconfigFile, s.embedded.ContainerMode, s.embedded.DisableIPv6, s.embedded.ClusterDNS); err != nil {
+	if err := coredns.Deploy(s.embedded.AdminKubeconfigFile, s.embedded.ContainerMode, s.embedded.DisableIPv6, s.embedded.ClusterDNS, s.embedded.DNSStubZones); err != nil {
 		log.Fatal().Err(err).Msg("failed to deploy coredns")
 	}
 

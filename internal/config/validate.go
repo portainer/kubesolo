@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/portainer/kubesolo/internal/config/cpumanager"
 	"github.com/portainer/kubesolo/internal/runtime/cri"
 	"github.com/portainer/kubesolo/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // ipv6MinimumMTU is the smallest MTU IPv6 permits. Below it, pod traffic cannot
@@ -131,6 +133,10 @@ func Validate(cfg *types.Config, host Host) ([]Warning, error) {
 		return warnings, err
 	}
 
+	if err := validateDNSStubZones(cfg.Kubernetes.DNSStubZones); err != nil {
+		return warnings, err
+	}
+
 	if err := validatePorts(cfg); err != nil {
 		return warnings, err
 	}
@@ -190,6 +196,37 @@ func validateBindAddress(cfg *types.Config) error {
 		return fmt.Errorf("network.bindAddress: %q is not an IPv4 address; it must be the node IP, which is IPv4", addr)
 	case cfg.Network.NodeIP != "" && !ip.Equal(net.ParseIP(cfg.Network.NodeIP)):
 		return fmt.Errorf("network.bindAddress: %q is not network.nodeIP %q; set it to the node IP, or leave network.nodeIP empty to have it follow", addr, cfg.Network.NodeIP)
+	}
+	return nil
+}
+
+// validateDNSStubZones checks what goes into the Corefile, where a bad zone or
+// server stops CoreDNS and with it every pod's DNS. A zone must be a DNS name
+// outside cluster.local, which the cluster's own records are in, and each of
+// its servers an IP address, optionally with a port.
+func validateDNSStubZones(zones map[string]string) error {
+	for _, zone := range slices.Sorted(maps.Keys(zones)) {
+		if errs := validation.IsDNS1123Subdomain(zone); len(errs) > 0 {
+			return fmt.Errorf("kubernetes.dnsStubZones: %q is not a DNS name: %s", zone, strings.Join(errs, "; "))
+		}
+		if zone == "cluster.local" || strings.HasSuffix(zone, ".cluster.local") {
+			return fmt.Errorf("kubernetes.dnsStubZones: %q is in cluster.local, which CoreDNS answers from the cluster", zone)
+		}
+		servers := strings.Fields(zones[zone])
+		if len(servers) == 0 {
+			return fmt.Errorf("kubernetes.dnsStubZones: %s has no servers", zone)
+		}
+		// CoreDNS's forward plugin refuses more than 15 servers, and then does not start.
+		if len(servers) > 15 {
+			return fmt.Errorf("kubernetes.dnsStubZones: %s has %d servers, more than the 15 CoreDNS forwards to", zone, len(servers))
+		}
+		for _, server := range servers {
+			_, addrErr := netip.ParseAddr(server)
+			_, addrPortErr := netip.ParseAddrPort(server)
+			if addrErr != nil && addrPortErr != nil {
+				return fmt.Errorf("kubernetes.dnsStubZones: %s: %q is not an IP address or IP:port", zone, server)
+			}
+		}
 	}
 	return nil
 }

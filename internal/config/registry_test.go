@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -153,12 +154,16 @@ func TestKeepUnflagged(t *testing.T) {
 	from.Path = "/data/kubesolo"
 	from.API.SocketPath = "/data/kubesolo/" + types.DefaultAPISocketName
 	from.Kubernetes.Webhook.Port = 11443
+	from.Kubernetes.DNSStubZones = map[string]string{"ts.net": "100.100.100.100", "corp.example.com": "10.0.0.2 10.0.0.3"}
 
 	cfg := Defaults()
 	cfg.Path = "/data/kubesolo"
 	KeepUnflagged(cfg, from)
 	if cfg.Kubernetes.Webhook.Port != 11443 || cfg.API.SocketPath != from.API.SocketPath {
 		t.Errorf("not carried over: webhook port %d, socket %s", cfg.Kubernetes.Webhook.Port, cfg.API.SocketPath)
+	}
+	if !maps.Equal(cfg.Kubernetes.DNSStubZones, from.Kubernetes.DNSStubZones) {
+		t.Errorf("stub zones not carried over: %v", cfg.Kubernetes.DNSStubZones)
 	}
 
 	// Under a new path the socket moves with it, unless it was put elsewhere.

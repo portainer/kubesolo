@@ -107,6 +107,9 @@ func goldenCases() []goldenCase {
 		{name: "disable-ipv6", cfg: cfgWith(at(base), func(c *types.Config) {
 			c.Network.DisableIPv6 = true
 		})},
+		{name: "dns-stub-zones", cfg: cfgWith(at(base), func(c *types.Config) {
+			c.Kubernetes.DNSStubZones = map[string]string{"ts.net": "100.100.100.100"}
+		})},
 		{name: "d2k-enabled", cfg: cfgWith(at(base), func(c *types.Config) {
 			c.D2K.Enabled = true
 			c.D2K.Namespace = "d2k"

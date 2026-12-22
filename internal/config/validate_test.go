@@ -557,3 +557,34 @@ func TestValidateBindAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateDNSStubZones(t *testing.T) {
+	for _, tc := range []struct {
+		zones   map[string]string
+		wantErr bool
+	}{
+		{nil, false},
+		{map[string]string{"ts.net": "100.100.100.100"}, false},
+		{map[string]string{"100.100.in-addr.arpa": "100.100.100.100"}, false},
+		{map[string]string{"corp.example.com": "10.0.0.2 10.0.0.3:5353 fd7a:115c:a1e0::53 [fd00::53]:53"}, false},
+		{map[string]string{"TS.NET": "100.100.100.100"}, true},
+		{map[string]string{"ts_net": "100.100.100.100"}, true},
+		{map[string]string{"cluster.local": "10.0.0.2"}, true},
+		{map[string]string{"svc.cluster.local": "10.0.0.2"}, true},
+		{map[string]string{"ts.net": " "}, true},
+		{map[string]string{"ts.net": "100.100.100"}, true},
+		{map[string]string{"ts.net": "dns.example.com"}, true},
+		{map[string]string{"ts.net": strings.Repeat("10.0.0.2 ", 15)}, false},
+		{map[string]string{"ts.net": strings.Repeat("10.0.0.2 ", 16)}, true},
+	} {
+		cfg := Defaults()
+		cfg.Kubernetes.DNSStubZones = tc.zones
+		_, err := Validate(cfg, Host{NumCPU: 4, GOARCH: "amd64"})
+		if tc.wantErr && (err == nil || !strings.Contains(err.Error(), "kubernetes.dnsStubZones")) {
+			t.Errorf("%v: err = %v, want one naming kubernetes.dnsStubZones", tc.zones, err)
+		}
+		if !tc.wantErr && err != nil {
+			t.Errorf("%v: %v", tc.zones, err)
+		}
+	}
+}

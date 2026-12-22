@@ -233,6 +233,7 @@ func BuildEmbedded(cfg *types.Config, probe Probe) types.Embedded {
 		ServiceCIDR:         cfg.Kubernetes.ServiceCIDR,
 		KubernetesServiceIP: kubernetesServiceIP,
 		ClusterDNS:          clusterDNS,
+		DNSStubZones:        cfg.Kubernetes.DNSStubZones,
 
 		// Local Path Storage
 		LocalPathStorageDir: filepath.Join(cfg.Path, types.DefaultLocalPathStorageDir),
