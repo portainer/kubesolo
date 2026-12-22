@@ -25,8 +25,9 @@ const (
 const PodSelector = "k8s-app=coredns"
 
 // Deploy deploys all the necessary Kubernetes resources for CoreDNS, its Service
-// at clusterDNS (kubernetes.clusterDNS, resolved)
-func Deploy(adminKubeconfig string, containerMode bool, disableIPv6 bool, clusterDNS string) error {
+// at clusterDNS (kubernetes.clusterDNS, resolved), forwarding the stub zones
+// (kubernetes.dnsStubZones) to their own servers
+func Deploy(adminKubeconfig string, containerMode bool, disableIPv6 bool, clusterDNS string, stubZones map[string]string) error {
 	time.Sleep(types.DefaultComponentSleep)
 
 	ctx, cancel := context.WithTimeout(context.Background(), types.DefaultContextTimeout)
@@ -37,7 +38,7 @@ func Deploy(adminKubeconfig string, containerMode bool, disableIPv6 bool, cluste
 		return fmt.Errorf("failed to create kubernetes client: %v", err)
 	}
 
-	if err := createConfigMap(ctx, clientset, containerMode, disableIPv6); err != nil {
+	if err := createConfigMap(ctx, clientset, containerMode, disableIPv6, stubZones); err != nil {
 		return fmt.Errorf("failed to create CoreDNS ConfigMap: %v", err)
 	}
 

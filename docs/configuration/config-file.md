@@ -91,6 +91,24 @@ fail TLS verification after a restart, the API server certificate covers only
 the node IP, as it does whenever the node IP is set: add other addresses to
 `kubernetes.apiServer.extraSANs`.
 
+### Forwarding DNS zones to their own servers
+
+CoreDNS sends every name outside the cluster to the nameservers of the host's
+`resolv.conf` (to 1.1.1.1 and 8.8.8.8 in container mode). A zone that the host
+resolves through another server, such as a VPN's split-DNS link, fails in pods.
+`kubernetes.dnsStubZones` sends each zone it names to that zone's servers:
+
+```yaml
+kubernetes:
+  dnsStubZones:
+    ts.net: 100.100.100.100              # Tailscale MagicDNS
+    corp.example.com: 10.0.0.2 10.0.0.3  # several servers, separated by spaces
+```
+
+or `KUBESOLO_DNS_STUB_ZONES=ts.net=100.100.100.100,corp.example.com=10.0.0.2 10.0.0.3`.
+A zone must be a lowercase DNS name outside `cluster.local`, and each server an
+IP address, optionally with a port. Pods must be able to reach the servers.
+
 ---
 
 ## Precedence
@@ -224,6 +242,7 @@ kubernetes:
   podCIDR: 10.42.0.0/16   # immutable
   serviceCIDR: 10.43.0.0/16 # immutable; its first address is the kubernetes Service's
   clusterDNS: ""          # immutable; empty = the tenth address of serviceCIDR (10.43.0.10)
+  dnsStubZones: {}        # e.g. {ts.net: 100.100.100.100}; see "Forwarding DNS zones to their own servers"
   apiServer:
     extraSANs: []
     authenticationConfigFile: ""
@@ -319,6 +338,7 @@ garbage collection, are set with [kubelet drop-ins](kubelet-drop-ins.md).
 | `kubernetes.apiServer.startupTimeoutSeconds` | `integer` | `600` |
 | `kubernetes.clusterDNS` | `string` | `""` | **immutable**
 | `kubernetes.controllerManager.port` | `integer` | `10257` |
+| `kubernetes.dnsStubZones` | `object` | `map[]` |
 | `kubernetes.kubeProxy.healthzPort` | `integer` | `10256` |
 | `kubernetes.kubelet.cpuManager.policy` | `string` | `none` |
 | `kubernetes.kubelet.cpuManager.policyOptions` | `object` | `map[]` |
@@ -407,6 +427,7 @@ These settings have an environment variable but never had a flag:
 |---|---|
 | `KUBESOLO_APISERVER_AUTHENTICATION_CONFIG_FILE` | `kubernetes.apiServer.authenticationConfigFile` |
 | `KUBESOLO_NODE_NAME` | `kubernetes.nodeName` |
+| `KUBESOLO_DNS_STUB_ZONES` | `kubernetes.dnsStubZones` |
 | `KUBESOLO_API_ENABLED` | `api.enabled` |
 | `KUBESOLO_API_SOCKET_PATH` | `api.socketPath` |
 

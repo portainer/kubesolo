@@ -68,7 +68,7 @@ func TestCreateService(t *testing.T) {
 
 func TestCreateConfigMap_StoresCorefile(t *testing.T) {
 	cs := fake.NewSimpleClientset()
-	require.NoError(t, createConfigMap(context.Background(), cs, false, false))
+	require.NoError(t, createConfigMap(context.Background(), cs, false, false, nil))
 
 	cm, err := cs.CoreV1().ConfigMaps(coreDNSNamespace).Get(context.Background(), coreDNSConfigMapName, metav1.GetOptions{})
 	require.NoError(t, err)
@@ -79,6 +79,31 @@ func TestCreateConfigMap_StoresCorefile(t *testing.T) {
 	}
 	assert.True(t, strings.Contains(combined, "kubernetes cluster.local"),
 		"ConfigMap must carry a Corefile with the kubernetes plugin")
+}
+
+func TestCreateConfigMap_ForwardsStubZones(t *testing.T) {
+	cs := fake.NewSimpleClientset()
+	ctx := context.Background()
+	corefile := func() string {
+		cm, err := cs.CoreV1().ConfigMaps(coreDNSNamespace).Get(ctx, coreDNSConfigMapName, metav1.GetOptions{})
+		require.NoError(t, err)
+		return cm.Data["Corefile"]
+	}
+
+	require.NoError(t, createConfigMap(ctx, cs, false, false, map[string]string{
+		"ts.net":           "100.100.100.100",
+		"corp.example.com": "10.0.0.2  10.0.0.3",
+	}))
+	got := corefile()
+	assert.Contains(t, got, "forward . /etc/resolv.conf", "the main block keeps every other name")
+	assert.Contains(t, got, "corp.example.com:53 {\n\terrors\n\tcache 30\n\tloop\n\tforward . 10.0.0.2 10.0.0.3\n}")
+	assert.Contains(t, got, "ts.net:53 {\n\terrors\n\tcache 30\n\tloop\n\tforward . 100.100.100.100\n}")
+	assert.Less(t, strings.Index(got, "corp.example.com:53"), strings.Index(got, "ts.net:53"),
+		"zones are sorted, so the Corefile only changes when the setting does")
+
+	// The next start patches the ConfigMap, dropping zones that were removed.
+	require.NoError(t, createConfigMap(ctx, cs, false, false, nil))
+	assert.NotContains(t, corefile(), "ts.net")
 }
 
 func TestCreateRBAC(t *testing.T) {

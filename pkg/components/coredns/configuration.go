@@ -3,6 +3,9 @@ package coredns
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -59,17 +62,38 @@ func coreDNSConfig(containerMode bool, disableIPv6 bool) string {
 }`
 }
 
+// stubZoneBlocks returns a server block for each stub zone
+// (kubernetes.dnsStubZones) that forwards the zone to its own servers. CoreDNS
+// answers each query from the block with the longest matching zone, so the
+// main block keeps every other name.
+func stubZoneBlocks(zones map[string]string) string {
+	var blocks string
+	for _, zone := range slices.Sorted(maps.Keys(zones)) {
+		blocks += `
+
+` + zone + `:53 {
+	errors
+	cache 30
+	loop
+	forward . ` + strings.Join(strings.Fields(zones[zone]), " ") + `
+}`
+	}
+	return blocks
+}
+
 // createConfigMap creates or patches the CoreDNS ConfigMap with the Corefile
-// for the selected IP family mode. On update it uses a merge patch so existing
-// metadata (labels, annotations) and unrelated data keys are preserved.
-func createConfigMap(ctx context.Context, clientset kubernetes.Interface, containerMode bool, disableIPv6 bool) error {
+// for the selected IP family mode and stub zones. On update it uses a merge
+// patch so existing metadata (labels, annotations) and unrelated data keys are
+// preserved.
+func createConfigMap(ctx context.Context, clientset kubernetes.Interface, containerMode bool, disableIPv6 bool, stubZones map[string]string) error {
+	corefile := coreDNSConfig(containerMode, disableIPv6) + stubZoneBlocks(stubZones)
 	configMap := &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      coreDNSConfigMapName,
 			Namespace: coreDNSNamespace,
 		},
 		Data: map[string]string{
-			"Corefile": coreDNSConfig(containerMode, disableIPv6),
+			"Corefile": corefile,
 		},
 	}
 
@@ -82,7 +106,7 @@ func createConfigMap(ctx context.Context, clientset kubernetes.Interface, contai
 	}
 
 	patch, err := json.Marshal(map[string]any{
-		"data": map[string]string{"Corefile": coreDNSConfig(containerMode, disableIPv6)},
+		"data": map[string]string{"Corefile": corefile},
 	})
 	if err != nil {
 		return err

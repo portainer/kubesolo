@@ -230,6 +230,19 @@ func buildRegistry() []Field {
 			Set:          func(c *types.Config, v string) error { c.Kubernetes.ClusterDNS = v; return nil },
 		},
 		{
+			ConfigPath: "kubernetes.dnsStubZones",
+			Envar:      "KUBESOLO_DNS_STUB_ZONES",
+			Get:        func(c *types.Config) any { return c.Kubernetes.DNSStubZones },
+			Set: func(c *types.Config, v string) error {
+				m, err := parseKeyValues(v)
+				if err != nil {
+					return err
+				}
+				c.Kubernetes.DNSStubZones = m
+				return nil
+			},
+		},
+		{
 			ConfigPath: "kubernetes.apiServer.authenticationConfigFile",
 			Envar:      "KUBESOLO_APISERVER_AUTHENTICATION_CONFIG_FILE",
 			Get:        func(c *types.Config) any { return c.Kubernetes.APIServer.AuthenticationConfigFile },

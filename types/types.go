@@ -204,6 +204,10 @@ type Embedded struct {
 	KubernetesServiceIP string
 	ClusterDNS          string
 
+	// DNSStubZones are the zones CoreDNS forwards to their own servers
+	// (kubernetes.dnsStubZones).
+	DNSStubZones map[string]string
+
 	// Local Path Storage
 	LocalPathStorageDir string
 	LocalStorage        bool
