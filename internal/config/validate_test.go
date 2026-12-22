@@ -574,6 +574,8 @@ func TestValidateDNSStubZones(t *testing.T) {
 		{map[string]string{"ts.net": " "}, true},
 		{map[string]string{"ts.net": "100.100.100"}, true},
 		{map[string]string{"ts.net": "dns.example.com"}, true},
+		{map[string]string{"ts.net": strings.Repeat("10.0.0.2 ", 15)}, false},
+		{map[string]string{"ts.net": strings.Repeat("10.0.0.2 ", 16)}, true},
 	} {
 		cfg := Defaults()
 		cfg.Kubernetes.DNSStubZones = tc.zones

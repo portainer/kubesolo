@@ -105,9 +105,10 @@ kubernetes:
     corp.example.com: 10.0.0.2 10.0.0.3  # several servers, separated by spaces
 ```
 
-or `KUBESOLO_DNS_STUB_ZONES=ts.net=100.100.100.100,corp.example.com=10.0.0.2 10.0.0.3`.
-A zone must be a lowercase DNS name outside `cluster.local`, and each server an
-IP address, optionally with a port. Pods must be able to reach the servers.
+or `KUBESOLO_DNS_STUB_ZONES="ts.net=100.100.100.100,corp.example.com=10.0.0.2 10.0.0.3"`.
+A zone must be a lowercase DNS name outside `cluster.local`, with at most 15
+servers, each an IP address, optionally with a port. Pods must be able to reach
+the servers.
 
 ---
 

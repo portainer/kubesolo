@@ -216,6 +216,10 @@ func validateDNSStubZones(zones map[string]string) error {
 		if len(servers) == 0 {
 			return fmt.Errorf("kubernetes.dnsStubZones: %s has no servers", zone)
 		}
+		// CoreDNS's forward plugin refuses more than 15 servers, and then does not start.
+		if len(servers) > 15 {
+			return fmt.Errorf("kubernetes.dnsStubZones: %s has %d servers, more than the 15 CoreDNS forwards to", zone, len(servers))
+		}
 		for _, server := range servers {
 			_, addrErr := netip.ParseAddr(server)
 			_, addrPortErr := netip.ParseAddrPort(server)

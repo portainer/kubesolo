@@ -476,7 +476,12 @@ func KeepImmutable(cfg, from *types.Config) {
 func KeepUnflagged(cfg, from *types.Config) {
 	for _, f := range Registry() {
 		if f.Flag == "" {
-			_ = f.Set(cfg, fmt.Sprint(f.Get(from)))
+			v := fmt.Sprint(f.Get(from))
+			// fmt.Sprint writes a map as map[k:v], which Set does not parse.
+			if m, ok := f.Get(from).(map[string]string); ok {
+				v = joinKeyValues(m)
+			}
+			_ = f.Set(cfg, v)
 		}
 	}
 	if cfg.Path != from.Path && from.API.SocketPath == filepath.Join(from.Path, types.DefaultAPISocketName) {
