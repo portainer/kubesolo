@@ -121,10 +121,17 @@ cilium upgrade --reuse-values \
   --set k8sServiceHost="$NODE_IP" \
   --set k8sServicePort=6443
 
-# 4. The rules the old kube-proxy process left behind stay in the kernel until
-#    something removes them. Cilium deletes kube-proxy's iptables chains when it
-#    starts with the replacement enabled; a reboot clears them too. Check:
-sudo iptables-save | grep KUBE-SVC   # empty once the replacement is up
+# 4. The rules the old kube-proxy process left behind stay in the kernel: neither
+#    KubeSolo nor Cilium removes them. Which kind they are depends on the mode
+#    KubeSolo picked for kube-proxy. iptables mode:
+sudo iptables-save | grep KUBE-SVC       # empty once the rules are gone
+#    nftables mode (Alpine, hosts without ip_tables): kube-proxy owns one table,
+#    `kube-proxy`, in the ip family (ip6 too if IPv6 Services exist). Check, then
+#    remove it on its own:
+sudo nft list tables | grep kube-proxy
+sudo nft delete table ip kube-proxy
+sudo nft delete table ip6 kube-proxy     # only if the table is listed above
+#    A reboot clears both kinds.
 ```
 
 `cilium status --wait`, then verify the agent has taken over, and that Service
