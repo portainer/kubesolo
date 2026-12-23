@@ -60,6 +60,7 @@ func Defaults() *types.Config {
 				HealthzPort:    types.DefaultKubeletHealthzPort,
 			},
 			KubeProxy: types.KubeProxyConfig{
+				Enabled:     true,
 				HealthzPort: types.DefaultKubeProxyHealthzPort,
 			},
 			Webhook: types.WebhookConfig{
