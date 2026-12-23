@@ -154,7 +154,16 @@ KubeSolo logs a warning at startup while `kubernetes.kubeProxy.enabled` is false
 
 ### Going back
 
-Set `kubernetes.kubeProxy.enabled` back to `true`, restart KubeSolo, and upgrade Cilium with `--set kubeProxyReplacement=false`. Both transitions drop existing connections: the old and the new NAT tables know nothing about each other. Flush the stale rules of whichever implementation you just turned off (`sudo iptables-save | grep -v KUBE | sudo iptables-restore` for kube-proxy, or delete the Cilium agent) if you need the kernel clean between them.
+Set `kubernetes.kubeProxy.enabled` back to `true`, restart KubeSolo, and upgrade Cilium with `--set kubeProxyReplacement=false`. Both transitions drop existing connections: the old and the new NAT tables know nothing about each other.
+
+The rules of whichever implementation you just turned off stay in the kernel until they are removed. A reboot clears both kinds — kube-proxy's iptables chains, or its `kube-proxy` nftables table — and is the simplest way to start from a clean kernel. Without one, check what is left:
+
+```bash
+sudo iptables-save | grep KUBE-SVC        # kube-proxy in iptables mode
+sudo nft list tables | grep kube-proxy    # kube-proxy in nftables mode
+```
+
+The nftables side is kube-proxy's own table and can be deleted on its own with `sudo nft delete table ip kube-proxy` (plus `sudo nft delete table ip6 kube-proxy` if it is listed). The iptables side has no equally narrow command; Cilium's migration guide clears it with `sudo iptables-save | grep -v KUBE | sudo iptables-restore`, which drops every rule containing `KUBE`, including other software's.
 
 ---
 
