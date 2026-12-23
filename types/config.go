@@ -178,8 +178,8 @@ type KubeProxyConfig struct {
 	// not translated at all, ClusterIP and CoreDNS's address included.
 	Enabled bool `json:"enabled"`
 
-	// HealthzPort is kube-proxy's health endpoint, on every interface. It is
-	// bound only while kube-proxy runs.
+	// HealthzPort is kube-proxy's health endpoint, on loopback. It is bound
+	// only while kube-proxy runs.
 	HealthzPort int `json:"healthzPort"`
 }
 
