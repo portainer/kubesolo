@@ -308,8 +308,6 @@ func TestNodeIPInAClusterNetworkWarns(t *testing.T) {
 	}
 }
 
-// TestValidateIsIdempotent guards the normalisation: the API validates on every
-// write, so running it over an already-normalised config must not drift.
 // TestKubeProxyDisabledWarns pins the warning that keeps a kube-proxy-free node
 // from looking like a broken one. kube-proxy is the only thing in the box that
 // translates a Service address, so with it off the operator is told at every
@@ -345,6 +343,8 @@ func TestKubeProxyDisabledWarns(t *testing.T) {
 	}
 }
 
+// TestValidateIsIdempotent guards the normalisation: the API validates on every
+// write, so running it over an already-normalised config must not drift.
 func TestValidateIsIdempotent(t *testing.T) {
 	cfg := Defaults()
 	cfg.Kubernetes.Kubelet.CPUManager.Policy = types.CPUManagerPolicyStatic
