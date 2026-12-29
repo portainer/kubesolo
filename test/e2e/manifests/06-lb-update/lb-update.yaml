@@ -60,10 +60,9 @@ spec:
       port: 80
       targetPort: 80
 ---
-# Guards the rule split. KS-75 scopes UPDATE to services only, because job
-# spec.template is immutable after creation — if the webhook returned its
-# nodeSelector patch on an UPDATE, the apiserver would reject the request.
-# This Job must be mutated on CREATE and still accept metadata updates.
+# Guards the webhook's scope. A controller that compares a Job with the one it
+# made, such as helm-controller, suspends a Job that was changed. This Job must
+# complete with its spec.template as written here.
 apiVersion: batch/v1
 kind: Job
 metadata:

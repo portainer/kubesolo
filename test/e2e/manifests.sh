@@ -41,11 +41,10 @@ lb_ingress_ip() {
 }
 
 # assert_webhook_rules checks the KS-75 rule split: services match CREATE+UPDATE
-# while pods/PVCs/jobs stay CREATE-only. The split is load-bearing, not
-# cosmetic — pod spec.nodeName and job spec.template are immutable after
-# creation, so a webhook returning those patches on an UPDATE would make the
-# apiserver reject the request. go-template rather than jq: the harness only
-# assumes kubectl and awk.
+# while pods/PVCs stay CREATE-only. The split is load-bearing, not cosmetic —
+# pod spec.nodeName is immutable after creation, so a webhook returning that
+# patch on an UPDATE would make the apiserver reject the request. go-template
+# rather than jq: the harness only assumes kubectl and awk.
 assert_webhook_rules() {
   local rules
   rules=$(kc get mutatingwebhookconfiguration webhook.kubesolo.io -o go-template='{{range .webhooks}}{{range .rules}}{{range .resources}}{{.}},{{end}}={{range .operations}}{{.}},{{end}}{{"\n"}}{{end}}{{end}}') \
@@ -54,10 +53,10 @@ assert_webhook_rules() {
   printf '%s\n' "$rules" | grep -q '^services,=CREATE,UPDATE,$' \
     || { log "rules: $rules"; dump_diagnostics; fail "services rule is not CREATE+UPDATE"; }
   # Matched exactly rather than with a wildcard: a loose pattern would still
-  # pass if PVCs or jobs were dropped from the rule, which is the other half of
-  # what this guards.
-  printf '%s\n' "$rules" | grep -q '^pods,persistentvolumeclaims,jobs,=CREATE,$' \
-    || { log "rules: $rules"; dump_diagnostics; fail "pods/PVCs/jobs rule is not exactly those three, CREATE-only (immutable-field hazard)"; }
+  # pass if PVCs were dropped from the rule or jobs added to it, which is the
+  # other half of what this guards.
+  printf '%s\n' "$rules" | grep -q '^pods,persistentvolumeclaims,=CREATE,$' \
+    || { log "rules: $rules"; dump_diagnostics; fail "pods/PVCs rule is not exactly those two, CREATE-only (immutable-field hazard)"; }
 }
 
 # tier1: a Deployment is reachable via its ClusterIP and a NodePort is allocated.
@@ -161,7 +160,7 @@ tier5_dns_lb() {
 
 # tier6: a Service changed to type LoadBalancer after creation gets an
 # EXTERNAL-IP [KS-75]; a server dry run does not mutate real state; and the
-# webhook rule split leaves pods/PVCs/jobs on CREATE only.
+# webhook rule split leaves pods/PVCs on CREATE only, and jobs alone.
 tier6_lb_update() {
   log "tier 6 — LoadBalancer UPDATE path [KS-75]"
   kc apply -f "$MANIFESTS/06-lb-update/lb-update.yaml" >/dev/null
@@ -195,13 +194,11 @@ tier6_lb_update() {
 
   assert_webhook_rules
 
-  # Jobs are still mutated on CREATE and still accept metadata updates.
+  # Jobs run and are left as the client sent them.
   kc -n tier6-lb wait --for=condition=complete job/guard --timeout="$WAIT" \
     || { dump_diagnostics; fail "guard job did not complete"; }
-  [ -n "$(kc -n tier6-lb get job guard -o jsonpath='{.spec.template.spec.nodeSelector.kubernetes\.io/hostname}')" ] \
-    || { dump_diagnostics; fail "job nodeSelector was not injected on CREATE"; }
-  kc -n tier6-lb label job/guard ks75=touched --overwrite >/dev/null \
-    || { dump_diagnostics; fail "job UPDATE was rejected — webhook is matching job updates"; }
+  [ -z "$(kc -n tier6-lb get job guard -o jsonpath='{.spec.template.spec.nodeSelector}')" ] \
+    || { dump_diagnostics; fail "job was given a nodeSelector on CREATE"; }
 
   ok "tier 6 passed (flipped=$flipped, created=$born; rules scoped correctly)"
   delete_ns_wait tier6-lb

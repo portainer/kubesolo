@@ -28,9 +28,7 @@ type Service struct {
 	clientset               *kubernetes.Clientset
 	hostsEntries            map[string]string
 	nodeNamePatch           []byte
-	nodeSelectorPatch       []byte
 	nodeNamePatchObj        []map[string]any
-	nodeSelectorPatchObj    []map[string]any
 	pvcAnnotationPatch      []map[string]any
 	loadBalancerStatusPatch []byte
 	adminKubeconfig         string
@@ -54,18 +52,7 @@ func NewService(nodeName, loadBalancerIP, pkiPath, adminKubeconfig string, loadB
 		},
 	}
 
-	nodeSelectorPatchObj := []map[string]any{
-		{
-			"op":   "add",
-			"path": "/spec/template/spec/nodeSelector",
-			"value": map[string]string{
-				"kubernetes.io/hostname": nodeName,
-			},
-		},
-	}
-
 	nodeNamePatch, _ := json.Marshal(nodeNamePatchObj)
-	nodeSelectorPatch, _ := json.Marshal(nodeSelectorPatchObj)
 
 	pvcAnnotationPatch := []map[string]any{
 		{
@@ -96,9 +83,7 @@ func NewService(nodeName, loadBalancerIP, pkiPath, adminKubeconfig string, loadB
 		adminKubeconfig:         adminKubeconfig,
 		hostsEntries:            make(map[string]string),
 		nodeNamePatch:           nodeNamePatch,
-		nodeSelectorPatch:       nodeSelectorPatch,
 		nodeNamePatchObj:        nodeNamePatchObj,
-		nodeSelectorPatchObj:    nodeSelectorPatchObj,
 		pvcAnnotationPatch:      pvcAnnotationPatch,
 		loadBalancerStatusPatch: loadBalancerStatusPatch,
 		loadBalancer:            loadBalancer,
