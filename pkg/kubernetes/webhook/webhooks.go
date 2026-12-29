@@ -10,7 +10,6 @@ import (
 
 	"github.com/rs/zerolog/log"
 	admissionv1 "k8s.io/api/admission/v1"
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -103,8 +102,6 @@ func (w *Service) processResource(admissionReview *admissionv1.AdmissionReview) 
 		}
 	case "PersistentVolumeClaim":
 		patches = w.processPVCMutation(admissionReview)
-	case "Job":
-		patches = w.processJobMutation(admissionReview)
 	case "Service":
 		if w.loadBalancer {
 			patches = w.processServiceMutation(admissionReview)
@@ -199,54 +196,6 @@ func (w *Service) processPVCMutation(admissionReview *admissionv1.AdmissionRevie
 	}
 }
 
-// processJobMutation processes the job mutation
-func (w *Service) processJobMutation(admissionReview *admissionv1.AdmissionReview) []map[string]any {
-	var job batchv1.Job
-	if err := json.Unmarshal(admissionReview.Request.Object.Raw, &job); err != nil {
-		log.Error().Str("component", "webhook").Err(err).Msg("failed to unmarshal job")
-		return nil
-	}
-
-	log.Debug().Str("component", "webhook").
-		Str("job", job.Name).
-		Str("namespace", job.Namespace).
-		Msg("processing job")
-
-	nodeSelector := job.Spec.Template.Spec.NodeSelector
-	if _, exists := nodeSelector["kubernetes.io/hostname"]; exists {
-		log.Debug().Str("component", "webhook").
-			Str("job", job.Name).
-			Str("namespace", job.Namespace).
-			Msg("job already has hostname node selector")
-		return nil
-	}
-
-	if nodeSelector != nil {
-		log.Info().Str("component", "webhook").
-			Str("job", job.Name).
-			Str("namespace", job.Namespace).
-			Str("node", w.nodeName).
-			Msg("setting node selector for job")
-
-		// Adding the whole map would replace the job's existing node selector, so add only the key ("/" escaped as "~1")
-		return []map[string]any{
-			{
-				"op":    "add",
-				"path":  "/spec/template/spec/nodeSelector/kubernetes.io~1hostname",
-				"value": w.nodeName,
-			},
-		}
-	}
-
-	log.Info().Str("component", "webhook").
-		Str("job", job.Name).
-		Str("namespace", job.Namespace).
-		Str("node", w.nodeName).
-		Msg("setting node selector for job")
-
-	return w.createNodeSelectorPatch(job)
-}
-
 // processServiceMutation processes the service mutation for LoadBalancer allocation
 func (w *Service) processServiceMutation(admissionReview *admissionv1.AdmissionReview) []map[string]any {
 	// This path patches the Service status out of band rather than returning a
@@ -332,8 +281,6 @@ func (w *Service) createAdmissionResponse(admissionReview *admissionv1.Admission
 			switch patches[0]["path"] {
 			case "/spec/nodeName":
 				response.Patch = w.nodeNamePatch
-			case "/spec/template/spec/nodeSelector":
-				response.Patch = w.nodeSelectorPatch
 			default:
 				patchBytes, err := json.Marshal(patches)
 				if err != nil {

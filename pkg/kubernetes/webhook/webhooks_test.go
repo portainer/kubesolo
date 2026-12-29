@@ -2,11 +2,14 @@ package webhook
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	jsonpatch "gopkg.in/evanphx/json-patch.v4"
 	admissionv1 "k8s.io/api/admission/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -85,51 +88,46 @@ func TestPVCMutationKeepsAnnotations(t *testing.T) {
 	}
 }
 
-func TestJobMutationKeepsNodeSelector(t *testing.T) {
+// A Job is left as the client sent it, so its pods reach the webhook without a
+// node, with whatever node selector the Job has.
+func TestPodOfJobGetsNodeName(t *testing.T) {
 	tests := []struct {
 		name         string
 		nodeSelector string
-		want         map[string]string
 	}{
-		{
-			name: "no node selector",
-			want: map[string]string{"kubernetes.io/hostname": testNodeName},
-		},
-		{
-			name:         "empty node selector",
-			nodeSelector: `"nodeSelector":{}`,
-			want:         map[string]string{"kubernetes.io/hostname": testNodeName},
-		},
-		{
-			name:         "user node selector",
-			nodeSelector: `"nodeSelector":{"nvidia.com/gpu.present":"true"}`,
-			want: map[string]string{
-				"nvidia.com/gpu.present": "true",
-				"kubernetes.io/hostname": testNodeName,
-			},
-		},
-		{
-			name:         "hostname already set",
-			nodeSelector: `"nodeSelector":{"kubernetes.io/hostname":"other"}`,
-			want:         map[string]string{"kubernetes.io/hostname": "other"},
-		},
+		{name: "no node selector"},
+		{name: "user node selector", nodeSelector: `,"nodeSelector":{"kubernetes.io/os":"linux"}`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			raw := `{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"probe","namespace":"default"},"spec":{"template":{"spec":{` + tt.nodeSelector + `}}}}`
+			raw := `{"apiVersion":"v1","kind":"Pod","metadata":{"generateName":"probe-","namespace":"default","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":"probe","uid":"1","controller":true}]},"spec":{"containers":[{"name":"probe","image":"busybox"}]` + tt.nodeSelector + `}}`
 
-			var got struct {
-				Spec struct {
-					Template struct {
-						Spec struct {
-							NodeSelector map[string]string `json:"nodeSelector"`
-						} `json:"spec"`
-					} `json:"template"`
-				} `json:"spec"`
-			}
-			require.NoError(t, json.Unmarshal(mutate(t, "Job", raw), &got))
-			require.Equal(t, tt.want, got.Spec.Template.Spec.NodeSelector)
+			var got, want corev1.Pod
+			require.NoError(t, json.Unmarshal([]byte(raw), &want))
+			want.Spec.NodeName = testNodeName
+			require.NoError(t, json.Unmarshal(mutate(t, "Pod", raw), &got))
+			require.Equal(t, want, got)
 		})
 	}
+}
+
+// helm-controller suspends a Job that differs from the one it made, so the
+// webhook must not be called for Jobs.
+func TestConfigurationDoesNotMatchJobs(t *testing.T) {
+	pkiPath := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(pkiPath, "webhook"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(pkiPath, "webhook", "webhook.crt"), []byte("test"), 0o600))
+
+	config, err := NewService(testNodeName, "", pkiPath, "", true, 10443).createConfiguration()
+	require.NoError(t, err)
+
+	var resources []string
+	for _, webhook := range config.Webhooks {
+		for _, rule := range webhook.Rules {
+			resources = append(resources, rule.Resources...)
+		}
+	}
+	require.Contains(t, resources, "pods")
+	require.NotContains(t, resources, "jobs")
 }

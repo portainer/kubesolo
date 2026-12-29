@@ -28,18 +28,22 @@ func (w *Service) createConfiguration() (*admissionregistrationv1.MutatingWebhoo
 	sideEffects := admissionregistrationv1.SideEffectClassNoneOnDryRun
 	timeoutSeconds := int32(30)
 
-	// Pods, PVCs and jobs are Create-only on purpose: pod spec.nodeName and job
-	// spec.template are immutable after creation, so returning those patches on
-	// an update would make the apiserver reject the request.
+	// Pods and PVCs are Create-only on purpose: pod spec.nodeName is immutable
+	// after creation, so returning that patch on an update would make the
+	// apiserver reject the request.
+	//
+	// Jobs are not matched: their pods get spec.nodeName like any other pod, and
+	// a controller that compares a Job with the one it made, such as
+	// helm-controller, suspends a Job that was changed.
 	rules := []admissionregistrationv1.RuleWithOperations{
 		{
 			Operations: []admissionregistrationv1.OperationType{
 				admissionregistrationv1.Create,
 			},
 			Rule: admissionregistrationv1.Rule{
-				APIGroups:   []string{"", "apps", "batch"},
+				APIGroups:   []string{"", "apps"},
 				APIVersions: []string{"v1"},
-				Resources:   []string{"pods", "persistentvolumeclaims", "jobs"},
+				Resources:   []string{"pods", "persistentvolumeclaims"},
 			},
 		},
 	}
