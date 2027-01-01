@@ -243,6 +243,7 @@ Full documentation is at [kubesolo.io](https://kubesolo.io/documentation). The g
 - [Container mode](docs/configuration/container-mode.md): running KubeSolo itself in a container
 - [CPU pinning](docs/configuration/cpu-pinning.md): exclusive cores for latency-sensitive workloads
 - [d2k](docs/configuration/d2k.md): a Docker-compatible API endpoint on the node
+- [External container runtime](docs/configuration/external-runtime.md): attaching to a host-managed containerd, CRI-O or Kiri
 - [Registry configuration](docs/configuration/registry.md): mirrors, private registries and custom TLS
 - [containerd drop-ins and NVIDIA GPUs](docs/configuration/containerd-drop-ins.md): extra runtimes, GPU workloads
 - [Kubelet drop-ins](docs/configuration/kubelet-drop-ins.md): eviction thresholds, image garbage collection and other kubelet settings
@@ -255,7 +256,7 @@ Full documentation is at [kubesolo.io](https://kubesolo.io/documentation). The g
 
 **Using a host container runtime**
 
-By default KubeSolo runs its own embedded containerd. Set `runtime.endpoint` (flag `--container-runtime-endpoint`) to a host-managed containerd or CRI-O socket, such as `unix:///run/crio/crio.sock`, and KubeSolo attaches to it instead. The host is then responsible for the runtime, the OCI runtime, the CNI plugin binaries and the sandbox image.
+By default KubeSolo runs its own embedded containerd. Set `runtime.endpoint` (flag `--container-runtime-endpoint`) to the CRI socket of a host-managed runtime, such as `unix:///run/crio/crio.sock`, and KubeSolo attaches to it instead. The host is then responsible for the runtime, the OCI runtime, the CNI plugin binaries and the sandbox image. See [External container runtime](docs/configuration/external-runtime.md) for the requirements and a setup example with Kiri.
 
 ## Building from Source
 
