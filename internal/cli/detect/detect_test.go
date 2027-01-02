@@ -1,6 +1,10 @@
 package detect
 
 import (
+	"debug/elf"
+	"encoding/binary"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -204,6 +208,99 @@ func TestDetectLibC_TooOldGlibcGetsMusl(t *testing.T) {
 		if libc != LibCGlibc || suffix != c.wantSuffix {
 			t.Errorf("detectLibC(%q) = %q, %q; want %q, %q", c.glibcNeeds, libc, suffix, LibCGlibc, c.wantSuffix)
 		}
+	}
+}
+
+// A multiarch host can carry a libc for another architecture, which sorts
+// first under /lib/*/. Its symbol versions say nothing about the loader the
+// KubeSolo binary runs under, so it must be skipped.
+func TestGlibcVersionsIn_SkipsForeignArchitecture(t *testing.T) {
+	machine, class, known := elfTarget(runtime.GOARCH)
+	if !known {
+		t.Skipf("arch %q not in KubeSolo target set", runtime.GOARCH)
+	}
+	native := hostLibc(t, machine, class)
+
+	data, err := os.ReadFile(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := elf.EM_386
+	if machine == elf.EM_386 {
+		foreign = elf.EM_X86_64
+	}
+	foreignData := setELFMachine(t, data, foreign)
+
+	dir := t.TempDir()
+	writeLibc(t, filepath.Join(dir, "a-foreign", "libc.so.6"), foreignData)
+	pattern := filepath.Join(dir, "*", "libc.so.6")
+
+	if _, ok := glibcVersionsIn([]string{pattern}, machine, class); ok {
+		t.Fatal("glibcVersionsIn read a libc built for another architecture")
+	}
+
+	writeLibc(t, filepath.Join(dir, "b-native", "libc.so.6"), data)
+	versions, ok := glibcVersionsIn([]string{pattern}, machine, class)
+	if !ok || len(versions) == 0 {
+		t.Fatal("glibcVersionsIn skipped the libc built for this architecture")
+	}
+}
+
+func TestElfTarget_EverySupportedArch(t *testing.T) {
+	for _, arch := range []string{"amd64", "arm64", "arm", "riscv64"} {
+		if _, _, known := elfTarget(arch); !known {
+			t.Errorf("elfTarget(%q): no ELF target for a supported arch", arch)
+		}
+	}
+	if _, _, known := elfTarget("s390x"); known {
+		t.Error("elfTarget(\"s390x\"): want unknown")
+	}
+}
+
+// hostLibc returns the path of this host's libc.so.6 for machine and class,
+// or skips the test when there is none.
+func hostLibc(t *testing.T, machine elf.Machine, class elf.Class) string {
+	t.Helper()
+	for _, pattern := range []string{"/lib64/libc.so.6", "/lib/libc.so.6", "/lib/*/libc.so.6", "/usr/lib/*/libc.so.6"} {
+		matches, _ := filepath.Glob(pattern)
+		for _, path := range matches {
+			f, err := elf.Open(path)
+			if err != nil {
+				continue
+			}
+			ok := f.Machine == machine && f.Class == class
+			_ = f.Close()
+			if ok {
+				return path
+			}
+		}
+	}
+	t.Skip("no glibc libc.so.6 for this architecture on this host")
+	return ""
+}
+
+// setELFMachine returns a copy of an ELF file with e_machine set to machine.
+func setELFMachine(t *testing.T, data []byte, machine elf.Machine) []byte {
+	t.Helper()
+	if len(data) < 20 {
+		t.Fatal("ELF file too short")
+	}
+	out := append([]byte(nil), data...)
+	var order binary.ByteOrder = binary.LittleEndian
+	if elf.Data(out[elf.EI_DATA]) == elf.ELFDATA2MSB {
+		order = binary.BigEndian
+	}
+	order.PutUint16(out[18:20], uint16(machine))
+	return out
+}
+
+func writeLibc(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 

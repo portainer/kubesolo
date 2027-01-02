@@ -224,21 +224,36 @@ const glibcBuildNeeds = "GLIBC_2.34"
 
 // glibcVersions returns the symbol versions the host's libc.so.6 defines,
 // which the dynamic linker checks before it runs a glibc binary. ok is false
-// when no libc.so.6 can be read.
+// when no libc.so.6 for this architecture can be read.
 func glibcVersions() (versions []string, ok bool) {
-	patterns := []string{
+	machine, class, known := elfTarget(runtime.GOARCH)
+	if !known {
+		return nil, false
+	}
+	return glibcVersionsIn([]string{
 		"/lib64/libc.so.6",
 		"/usr/lib64/libc.so.6",
 		"/lib/libc.so.6",
 		"/usr/lib/libc.so.6",
 		"/lib/*/libc.so.6",
 		"/usr/lib/*/libc.so.6",
-	}
+	}, machine, class)
+}
+
+// glibcVersionsIn reads the first libc.so.6 matching patterns that is built
+// for machine and class. A multiarch host can carry a libc for another
+// architecture, such as /lib/i386-linux-gnu/libc.so.6 on amd64, and that one
+// says nothing about the loader the KubeSolo binary will run under.
+func glibcVersionsIn(patterns []string, machine elf.Machine, class elf.Class) (versions []string, ok bool) {
 	for _, pattern := range patterns {
 		matches, _ := filepath.Glob(pattern)
 		for _, path := range matches {
 			f, err := elf.Open(path)
 			if err != nil {
+				continue
+			}
+			if f.Machine != machine || f.Class != class {
+				_ = f.Close()
 				continue
 			}
 			defined, err := f.DynamicVersions()
@@ -253,6 +268,22 @@ func glibcVersions() (versions []string, ok bool) {
 		}
 	}
 	return nil, false
+}
+
+// elfTarget returns the ELF machine and class of a libc that goArch binaries
+// load. known is false for an architecture KubeSolo doesn't build for.
+func elfTarget(goArch string) (machine elf.Machine, class elf.Class, known bool) {
+	switch goArch {
+	case "amd64":
+		return elf.EM_X86_64, elf.ELFCLASS64, true
+	case "arm64":
+		return elf.EM_AARCH64, elf.ELFCLASS64, true
+	case "arm":
+		return elf.EM_ARM, elf.ELFCLASS32, true
+	case "riscv64":
+		return elf.EM_RISCV, elf.ELFCLASS64, true
+	}
+	return 0, 0, false
 }
 
 // detectInitSystem probes the host for a known process supervision system.
